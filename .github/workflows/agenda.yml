@@ -1,0 +1,49 @@
+name: Agenda
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: agenda
+jobs:
+  agenda:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Lire et chiffrer
+        env:
+          AGENDA_URL: ${{ secrets.AGENDA_URL }}
+          AGENDA_CLE: ${{ secrets.AGENDA_CLE }}
+        run: |
+          mkdir sortie
+          cat > chiffrer.mjs <<'FIN'
+          import { createCipheriv, randomBytes } from 'node:crypto';
+          import { writeFileSync } from 'node:fs';
+          const stop = message => { console.log(`::error::${message}`); process.exit(1); };
+          const urls = (process.env.AGENDA_URL ?? '').split(/\s+/).filter(Boolean);
+          const key = Buffer.from((process.env.AGENDA_CLE ?? '').trim(), 'base64url');
+          if (!urls.length) stop('Le secret AGENDA_URL est absent.');
+          if (key.length !== 32) stop('Le secret AGENDA_CLE est absent ou incomplet.');
+          const calendars = [];
+          for (const [i, url] of urls.entries()) {
+            const response = await fetch(url.replace(/^webcal:/, 'https:')).catch(() => null);
+            const text = response?.ok ? await response.text() : '';
+            if (!text.includes('BEGIN:VCALENDAR')) stop(`Le lien ${i + 1} ne renvoie pas un agenda (code ${response?.status ?? 'réseau'}).`);
+            calendars.push(text);
+          }
+          const iv = randomBytes(12);
+          const cipher = createCipheriv('aes-256-gcm', key, iv);
+          const body = Buffer.concat([cipher.update(JSON.stringify({ at: new Date().toISOString(), calendars })), cipher.final()]);
+          writeFileSync('sortie/agenda.txt', Buffer.concat([iv, body, cipher.getAuthTag()]).toString('base64url'));
+          FIN
+          node chiffrer.mjs
+      - name: Déposer
+        env:
+          JETON: ${{ github.token }}
+        run: |
+          cd sortie
+          git init -q -b agenda
+          git add agenda.txt
+          git -c user.name=kairo -c user.email=kairo@users.noreply.github.com commit -q -m "Agenda chiffré"
+          git push -q --force "https://x-access-token:${JETON}@github.com/${GITHUB_REPOSITORY}.git" agenda
