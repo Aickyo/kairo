@@ -41,7 +41,12 @@ const ACTIONS = {
   tab: el => go(() => { app.tab = el.dataset.tab; app.list = null; }),
   open: el => go(() => { app.tab = 'tasks'; app.list = el.dataset.list; }),
   'close-list': () => go(() => { app.list = null; }),
-  add: el => addHere(el.dataset.day),
+  add: () => addHere(),
+  'cal-toggle': el => {
+    const c = agenda.list().find(x => x.id === el.dataset.id);
+    agenda.setPref(c.id, { hidden: !c.hidden }, app.today);
+    app.render();
+  },
   edit: el => editItem(el.dataset.kind, el.dataset.id),
   toggle: el => {
     const { kind, id, key, day } = el.dataset;

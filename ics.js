@@ -39,6 +39,11 @@ function instant(ms, zone) {
   return ms - offset(guess);
 }
 
+export function calendarName(text) {
+  const m = /^X-WR-CALNAME[^:\r\n]*:(.*)$/m.exec(text.replace(/\r?\n[ \t]/g, ''));
+  return m ? unescape(m[1]).slice(0, 60) : '';
+}
+
 export function parseICS(text) {
   if (!/BEGIN:VCALENDAR/.test(text)) throw new Error("Ce n'est pas un agenda");
   const events = [];

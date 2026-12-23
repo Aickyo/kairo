@@ -65,10 +65,11 @@ export const ICON = {
   someday: svg('<rect x="4" y="5" width="16" height="4" rx="1.500"/><path d="M5.500 9v8.500A1.500 1.500 0 0 0 7 19h10a1.500 1.500 0 0 0 1.500-1.500V9M10 13h4"/>'),
   done: svg('<circle cx="12" cy="12" r="8"/><path d="m8.500 12.300 2.500 2.500 4.500-5"/>'),
   inbox: svg('<path d="M4 13h4l1.500 3h5l1.500-3h4M4 13v5a1.500 1.500 0 0 0 1.500 1.500h13A1.500 1.500 0 0 0 20 18v-5M12 4v7M9 8.500l3 3 3-3"/>'),
-  area: svg('<path d="m12 4 8 4.200-8 4.200-8-4.200zM4 12.500l8 4.200 8-4.200"/>'),
-  edit: svg('<path d="M5 19h3.500L19 8.500 15.500 5 5 15.500zM13 7.500l3.500 3.500"/>'),
+  area: svg('<path d="M12 3.500 19.500 7.500v9L12 20.500 4.500 16.500v-9zM4.700 8.700 12 12.500l7.300-3.800"/>'),
+  more: svg('<path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/>'),
+  note: svg('<path d="M7 4h7l4 4v12H7zM10 12h5M10 16h5"/>'),
 };
 
 export const LISTS = {
-  today: "Aujourd'hui", planned: 'Programmées', urgent: 'Urgentes', all: 'Toutes', someday: 'Sans date', done: 'Terminées', inbox: 'Boîte de réception',
+  today: "Aujourd'hui", planned: 'Programmées', urgent: 'Urgentes', someday: 'Sans date', done: 'Terminées', inbox: 'Boîte de réception',
 };

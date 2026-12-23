@@ -1,5 +1,5 @@
 // Réseau d'abord (les mises à jour arrivent seules), copie locale si le réseau manque ou traîne.
-const CACHE = 'kairo-2';
+const CACHE = 'kairo-3';
 const FILES = ['./', 'style.css', 'app.js', 'store.js', 'views.js', 'sheets.js', 'logic.js', 'ics.js', 'agenda.js', 'hero.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

@@ -37,10 +37,10 @@ export function openEditor(values = {}) {
 }
 
 // Le bouton + tient compte de l'endroit où l'on est.
-export function addHere(day) {
-  const { tab, list, today, selected, state } = app;
+export function addHere() {
+  const { tab, list, today, state } = app;
   if (tab === 'routines') return openEditor({ repeat: true });
-  if (tab !== 'tasks') return openEditor({ date: day ?? (tab === 'calendar' ? selected : today) });
+  if (tab !== 'tasks') return openEditor({ date: today });
   const home = state.areas.concat(state.projects).some(x => x.id === list) ? list : '';
   openEditor({ home, urgent: list === 'urgent', date: list === 'today' || list === 'planned' ? today : null });
 }
@@ -175,11 +175,13 @@ export function skipKeys(id, keys) {
 function openPlace(values) {
   place = { id: null, title: '', type: 'area', area: '', ...values };
   const isArea = place.type === 'area', name = isArea ? 'domaine' : 'projet';
-  openSheet(`<form method="dialog" id="place">${sheetHead(place.id ? `Modifier le ${name}` : `Nouveau ${name}`)}
+  openSheet(`<form method="dialog" id="place">${sheetHead(place.id ? `Modifier le ${name}` : place.choose ? 'Nouvelle liste' : `Nouveau ${name}`)}
+    ${place.choose ? `<div class="segmented">${press(!isArea, 'place-type', 'Projet', ' data-type="project"')}${press(isArea, 'place-type', 'Domaine', ' data-type="area"')}</div>
+      <p class="hint">${isArea ? 'Un domaine regroupe des projets : Achats & envies, Voyages & loisirs…' : 'Un projet contient des tâches : À acheter, Cadeaux…'}</p>` : ''}
     <input id="p-title" class="big" name="title" value="${esc(place.title)}" placeholder="${isArea ? 'Voyages & loisirs' : 'À acheter'}" aria-label="Nom" maxlength="200" autocomplete="off">
     ${isArea ? '' : `<label class="field"><span class="label">Domaine</span><select name="area"><option value="">Aucun</option>${app.state.areas.map(a => `<option value="${esc(a.id)}"${a.id === place.area ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select></label>`}
     <button class="pill full">Enregistrer<i>${ICON.check}</i></button>
-    ${place.id ? `<div class="chips"><button type="button" class="danger" data-act="delete-place">Supprimer le ${name}</button></div><p class="hint">Ses tâches ne sont pas perdues : elles passent dans la boîte de réception.</p>` : ''}</form>`);
+    ${place.id ? `<div class="chips">${isArea ? `<button type="button" data-act="new-project" data-area="${esc(place.id)}">Nouveau projet</button>` : ''}<button type="button" class="danger" data-act="delete-place">Supprimer le ${name}</button></div><p class="hint">Ses tâches ne sont pas perdues : elles passent dans la boîte de réception.</p>` : ''}</form>`);
   if (!place.id) $('#p-title').focus();
 }
 function savePlace(data) {
@@ -255,14 +257,11 @@ export function openWelcome() {
 
 function openSettings() {
   const notif = !('Notification' in window) ? 'none' : Notification.permission;
-  const file = agenda.importedOn(), key = agenda.agendaKey();
+  const count = agenda.list().length;
   openSheet(`<form method="dialog" id="settings">${sheetHead('Réglages')}
     <label class="field"><span class="label">Prénom</span><input name="name" value="${esc(app.state.name)}" maxlength="40" autocomplete="given-name"></label>
-    <div class="field"><span class="label">Agenda Proton</span>${agendaStatus()}
-      <button type="button" class="quiet wide" data-act="agenda">${key ? 'Gérer la synchronisation' : 'Synchroniser avec Proton'}</button>
-      ${key ? '' : `<button type="button" class="quiet wide" data-act="agenda-file">${file ? 'Remplacer le fichier importé' : 'Importer un fichier .ics'}</button>`}
-      ${file && !key ? '<button type="button" class="quiet wide" data-act="agenda-forget">Retirer le fichier importé</button>' : ''}
-      <input type="file" id="agenda-file" accept=".ics,text/calendar" hidden></div>
+    <div class="field"><span class="label">Agendas Proton</span>${agendaStatus()}
+      <button type="button" class="quiet wide" data-act="agenda">${count ? `Gérer ${count > 1 ? `mes ${count} agendas` : 'mon agenda'}` : 'Ajouter un agenda'}</button></div>
     <div class="field"><span class="label">Rappels</span>
       <p>Pour que le téléphone sonne même quand Kairo est fermé, ajoute tes horaires à l'app Calendrier. Refais-le quand tu changes un horaire, en supprimant l'ancien événement.</p>
       <button type="button" class="quiet wide" data-act="ics">Ajouter tous mes rappels au Calendrier</button>
@@ -283,19 +282,26 @@ function agendaStatus() {
     const when = syncedAt.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
     return `<p${old ? ' class="warn"' : ''}>Dernière lecture le ${when}.${old ? ' La tâche « Agenda » semble arrêtée : relance-la dans l\'onglet Actions de GitHub.' : ''}</p>`;
   }
-  return agenda.importedOn() ? `<p>Fichier importé le ${esc(L.dayLabel(agenda.importedOn(), app.today).toLowerCase())}. Il ne se met pas à jour seul.</p>` : '<p>Tes rendez-vous Proton apparaissent dans le calendrier et sur l\'accueil, en lecture seule.</p>';
+  return '<p>Tes événements Proton s\'affichent dans le calendrier et sur l\'accueil, en lecture seule.</p>';
 }
 
 function openAgenda(key = agenda.agendaKey()) {
-  openSheet(`<form method="dialog" id="agenda">${sheetHead('Agenda Proton')}${agenda.agendaKey() ? agendaStatus() : ''}
+  const list = agenda.list(), active = agenda.agendaKey();
+  openSheet(`<form method="dialog" id="agenda">${sheetHead('Agendas Proton')}
+    ${list.length ? `<div class="field"><span class="label">Mes agendas</span>${list.map(c => `<div class="slot"><u class="cal-dot" style="background:${c.color}"></u><input data-cal="${esc(c.id)}" value="${esc(c.name)}" maxlength="60" aria-label="Nom de l'agenda" autocomplete="off">
+      ${c.isFile ? `<button type="button" class="round" data-act="agenda-remove" data-id="${esc(c.id)}" aria-label="Retirer ${esc(c.name)}">${ICON.close}</button>` : ''}</div>`).join('')}</div>` : ''}
+    <div class="field"><span class="label">Importer</span><p>Un ou plusieurs fichiers .ics exportés depuis Proton. Ils ne se mettent pas à jour seuls : réimporte un agenda pour le remplacer.</p>
+      <button type="button" class="quiet wide" data-act="agenda-file">Choisir des fichiers .ics</button><input type="file" id="agenda-file" accept=".ics,text/calendar" multiple hidden></div>
+    <div class="field"><span class="label">Synchroniser automatiquement</span>${active ? agendaStatus() : ''}</div>
+    <details${active && !agenda.status.error ? '' : ' open'}><summary>${active ? 'Ajouter un agenda, revoir les étapes' : 'Étapes'}</summary>
     <ol class="steps">
-      <li><b>Dans Proton Calendar, sur ordinateur</b><p>Réglages → Tous les réglages → Calendriers, choisis ton agenda, puis « Partager avec tout le monde » → Créer un lien, en vue complète. Copie le lien. Cette option demande un abonnement Proton payant.</p></li>
-      <li><b>Dans ton dépôt GitHub</b><p>Settings → Secrets and variables → Actions → New repository secret. Crée <code>AGENDA_URL</code> avec le lien, puis <code>AGENDA_CLE</code> avec la clé ci-dessous.</p></li>
-      <li><b>Onglet Actions</b><p>Ouvre « Agenda » puis Run workflow. Ensuite, la lecture se fait toute seule chaque heure.</p></li></ol>
+      <li><b>Dans Proton Calendar, sur ordinateur</b><p>Réglages → Tous les réglages → Calendriers, choisis ton agenda, puis « Partager avec tout le monde » → Créer un lien, en vue complète. Fais-le pour chaque agenda à afficher. Cette option demande un abonnement Proton payant.</p></li>
+      <li><b>Dans ton dépôt GitHub</b><p>Settings → Secrets and variables → Actions → New repository secret. Crée <code>AGENDA_URL</code> avec tes liens, <b>un par ligne</b>, puis <code>AGENDA_CLE</code> avec la clé ci-dessous. Pour ajouter un agenda plus tard, modifie <code>AGENDA_URL</code> en y remettant tous les liens.</p></li>
+      <li><b>Onglet Actions</b><p>Ouvre « Agenda » puis Run workflow. Ensuite, la lecture se fait toute seule chaque heure.</p></li></ol></details>
     <label class="field"><span class="label">Clé de lecture</span><input name="key" value="${esc(key)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Crée une clé ou colle la tienne"></label>
-    <div class="chips"><button type="button" data-act="key-new">Créer une clé</button><button type="button" data-act="key-copy">Copier</button></div>
+    <div class="chips">${active ? '' : '<button type="button" data-act="key-new">Créer une clé</button>'}<button type="button" data-act="key-copy">Copier</button></div>
     <p class="hint">Ton dépôt est public, donc l'agenda y est déposé chiffré. Sans cette clé, personne ne peut le lire : ne la mets que dans le secret GitHub.</p>
-    <button class="pill full">Enregistrer et synchroniser<i>${ICON.check}</i></button>
+    <button class="pill full">Synchroniser maintenant<i>${ICON.check}</i></button>
     ${agenda.agendaKey() ? '<div class="chips"><button type="button" class="danger" data-act="key-forget">Arrêter la synchronisation</button></div>' : ''}</form>`);
 }
 async function saveAgenda(key) {
@@ -356,7 +362,8 @@ export const SHEET_ACTIONS = {
     skipKeys(r.id, L.versionOn(r, app.today).slots.map(s => `${r.id}:${s.id}`).filter(k => !app.state.done[app.today]?.[k]));
   },
 
-  'new-area': () => openPlace({ type: 'area' }),
+  'new-list': () => openPlace({ type: 'project', choose: true }),
+  'place-type': el => openPlace({ ...place, type: el.dataset.type, title: $('#p-title').value }),
   'new-project': el => openPlace({ type: 'project', area: el.dataset.area }),
   'edit-place': () => {
     const area = app.state.areas.find(a => a.id === app.list);
@@ -386,7 +393,8 @@ export const SHEET_ACTIONS = {
   'tip-no': el => { app.state.dismissed[L.advice(app.state, app.today)[el.dataset.i].key] = app.today; commit(); },
 
   agenda: () => openAgenda(),
-  'key-new': () => { $('#agenda [name=key]').value = agenda.newKey(); toast('Clé créée. Copie-la dans le secret AGENDA_CLE.'); },
+  // La clé est gardée tout de suite : on quitte forcément l'app pour aller la coller dans GitHub.
+  'key-new': async () => { await agenda.setKey(agenda.newKey(), app.today); openAgenda(); toast('Clé créée et gardée. Copie-la dans le secret AGENDA_CLE.'); },
   'key-copy': async () => {
     const input = $('#agenda [name=key]');
     if (!input.value) return toast('Crée d\'abord une clé.');
@@ -394,7 +402,7 @@ export const SHEET_ACTIONS = {
   },
   'key-forget': async () => { await agenda.setKey('', app.today); sheet.close(); app.render(); toast('Synchronisation arrêtée'); },
   'agenda-file': () => $('#agenda-file').click(),
-  'agenda-forget': async () => { await agenda.forgetFile(app.today); app.render(); openSettings(); },
+  'agenda-remove': async el => { await agenda.removeFile(el.dataset.id, app.today); app.render(); openAgenda(); },
   ics: () => exportICS(),
   'ics-one': () => exportICS(draft.id),
   notify: async () => { await Notification.requestPermission(); app.onSave(); openSettings(); },
@@ -414,8 +422,19 @@ sheet.addEventListener('change', async e => {
   const file = e.target.files?.[0];
   if (e.target.id === 'restore' && file) return restore(file);
   if (e.target.id === 'agenda-file' && file) {
-    try { await agenda.importFile(await file.text(), app.today); sheet.close(); app.render(); toast('Agenda importé'); }
-    catch (error) { toast(error.name === 'QuotaExceededError' ? 'Ce fichier est trop volumineux.' : "Ce fichier n'est pas un agenda .ics."); }
+    const files = [...e.target.files], failed = [];
+    for (const f of files) {
+      try { await agenda.importFile(await f.text(), f.name, app.today); }
+      catch (error) { failed.push(`${f.name} ${error.name === 'QuotaExceededError' ? 'est trop volumineux' : "n'est pas un agenda .ics"}`); }
+    }
+    app.render();
+    openAgenda();
+    toast(failed.length ? failed.join(', ') : files.length > 1 ? `${files.length} agendas importés` : 'Agenda importé');
+    return;
+  }
+  if (e.target.dataset.cal) {
+    if (e.target.value.trim()) agenda.setPref(e.target.dataset.cal, { name: e.target.value.trim() }, app.today);
+    return app.render();
   }
   if (e.target.dataset.field === 'date') renderEditor();
 });
