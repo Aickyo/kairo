@@ -30,7 +30,16 @@ export function dayLabel(day, today) {
 
 /* ---------- État ---------- */
 
-export const emptyState = () => ({ v: 1, name: '', ready: false, routines: [], tasks: [], done: {}, dismissed: {} });
+const starterAreas = () => [
+  { id: 'd-perso', title: 'Personnel & quotidien' }, { id: 'd-achats', title: 'Achats & envies' }, { id: 'd-voyages', title: 'Voyages & loisirs' },
+];
+const starterProjects = () => [{ id: 'p-acheter', title: 'À acheter', area: 'd-achats' }, { id: 'p-vendre', title: 'À vendre', area: 'd-achats' }];
+
+// task.home : identifiant d'un domaine ou d'un projet, '' pour la boîte de réception.
+export const emptyState = () => ({
+  v: 2, name: '', ready: false, areas: starterAreas(), projects: starterProjects(),
+  routines: [], tasks: [], done: {}, skips: {}, dismissed: {}, reviews: { day: '', week: '' },
+});
 
 const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const isTime = s => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
@@ -49,17 +58,23 @@ export function normalize(raw) {
       slots: v.slots.filter(s => isObject(s) && s.id).map(s => ({ id: text(s.id, 40), time: isTime(s.time) ? s.time : '' })),
     })),
   })).filter(r => r.versions.length);
+  // Les données d'avant les domaines (v1) reçoivent ceux de départ.
+  const named = list => list.filter(x => isObject(x) && x.id).map(x => ({ ...x, id: text(x.id, 40), title: text(x.title, 200) }));
+  const areas = Array.isArray(raw.areas) ? named(raw.areas).map(({ id, title }) => ({ id, title })) : starterAreas();
+  const projects = (Array.isArray(raw.projects) ? named(raw.projects) : starterProjects())
+    .map(({ id, title, area }) => ({ id, title, area: areas.some(a => a.id === area) ? area : '' }));
+  const homes = new Set([...areas, ...projects].map(x => x.id));
   const tasks = raw.tasks.filter(t => isObject(t) && t.id).map(t => ({
-    id: text(t.id, 40), title: text(t.title, 200), note: text(t.note, 500),
+    id: text(t.id, 40), title: text(t.title, 200), note: text(t.note, 5000),
     date: isDay(t.date) ? t.date : null, time: isTime(t.time) ? t.time : '', doneOn: isDay(t.doneOn) ? t.doneOn : null,
+    urgent: !!t.urgent, home: homes.has(t.home) ? t.home : '',
   }));
-  const done = {};
-  for (const [day, checks] of Object.entries(isObject(raw.done) ? raw.done : {})) {
-    if (isDay(day) && isObject(checks)) done[day] = { ...checks };
-  }
+  const byDay = source => Object.fromEntries(Object.entries(isObject(source) ? source : {})
+    .filter(([day, marks]) => isDay(day) && isObject(marks)).map(([day, marks]) => [day, { ...marks }]));
   return {
-    v: 1, name: text(raw.name, 40), ready: !!raw.ready, routines, tasks, done,
+    v: 2, name: text(raw.name, 40), ready: !!raw.ready, areas, projects, routines, tasks, done: byDay(raw.done), skips: byDay(raw.skips),
     dismissed: isObject(raw.dismissed) ? { ...raw.dismissed } : {},
+    reviews: { day: isDay(raw.reviews?.day) ? raw.reviews.day : '', week: isDay(raw.reviews?.week) ? raw.reviews.week : '' },
   };
 }
 
@@ -97,13 +112,14 @@ export function occurrences(state, day, today) {
     if (!isScheduled(r, day)) continue;
     for (const s of versionOn(r, day).slots) {
       const key = `${r.id}:${s.id}`;
-      list.push({ kind: 'routine', id: r.id, key, title: r.title, note: r.note, time: s.time, done: !!state.done[day]?.[key] });
+      list.push({ kind: 'routine', id: r.id, key, title: r.title, note: r.note, time: s.time,
+        done: !!state.done[day]?.[key], skipped: !!state.skips[day]?.[key] });
     }
   }
   for (const t of state.tasks) {
     const late = day === today && t.date && t.date < today && (!t.doneOn || t.doneOn === today);
     if (t.date !== day && !late) continue;
-    list.push({ kind: 'task', id: t.id, key: t.id, title: t.title, note: t.note, time: late ? '' : t.time, done: !!t.doneOn, lateFrom: late ? t.date : null });
+    list.push({ kind: 'task', id: t.id, key: t.id, title: t.title, note: t.note, time: late ? '' : t.time, done: !!t.doneOn, skipped: false, urgent: t.urgent, home: t.home, lateFrom: late ? t.date : null });
   }
   return list.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
@@ -114,34 +130,127 @@ export function toggle(state, kind, id, key, day, now) {
     if (task) task.doneOn = task.doneOn ? null : dayKey(now);
     return;
   }
+  if (state.skips[day]?.[key]) { delete state.skips[day][key]; return; }
   const checks = (state.done[day] ??= {});
   if (checks[key]) delete checks[key]; else checks[key] = now.getTime();
 }
 
+// « Pas aujourd'hui » : la case sort du compte du jour et la série n'est pas cassée.
+export function skip(state, key, day) {
+  delete state.done[day]?.[key];
+  (state.skips[day] ??= {})[key] = 1;
+}
+
 export function progress(state, day, today) {
-  const list = occurrences(state, day, today);
+  const list = occurrences(state, day, today).filter(o => !o.skipped);
   return { done: list.filter(o => o.done).length, total: list.length };
 }
 
 // Ce qui vient de passer (moins d'une heure) reste « la prochaine étape » : on coche rarement à la minute.
 export function nextStep(list, time) {
-  const open = list.filter(o => !o.done);
+  const open = list.filter(o => !o.done && !o.skipped);
   return open.find(o => o.time && toMinutes(o.time) >= toMinutes(time) - 60) ?? open.find(o => !o.time) ?? open[0] ?? null;
 }
 
-export function routineDone(state, routine, day) {
-  return versionOn(routine, day).slots.every(s => state.done[day]?.[`${routine.id}:${s.id}`]);
+// Compte d'une routine un jour donné, cases passées exclues ; null si rien n'était attendu.
+export function routineDay(state, routine, day) {
+  if (!isScheduled(routine, day)) return null;
+  const keys = versionOn(routine, day).slots.map(s => `${routine.id}:${s.id}`).filter(k => !state.skips[day]?.[k]);
+  return keys.length ? { done: keys.filter(k => state.done[day]?.[k]).length, total: keys.length } : null;
 }
 
 // Jours prévus d'affilée entièrement cochés. Aujourd'hui ne casse pas la série tant qu'il n'est pas fini.
 export function streak(state, routine, today) {
   let count = 0;
   for (let day = today; day >= routine.start; day = addDays(day, -1)) {
-    if (!isScheduled(routine, day)) continue;
-    if (routineDone(state, routine, day)) count++;
+    const d = routineDay(state, routine, day);
+    if (!d) continue;
+    if (d.done === d.total) count++;
     else if (day !== today) break;
   }
   return count;
+}
+
+/* ---------- Tâches, domaines, projets ---------- */
+
+export const SMART = ['today', 'planned', 'urgent', 'all', 'someday', 'done', 'inbox'];
+
+// Tâches d'une liste : une liste intelligente, ou l'identifiant d'un domaine ou d'un projet.
+export function tasksIn(state, list, today) {
+  const test = {
+    today: t => t.date && t.date <= today, planned: t => t.date, urgent: t => t.urgent, all: () => true, someday: t => !t.date, inbox: t => !t.home,
+  }[list] ?? (t => t.home === list);
+  if (list === 'done') return state.tasks.filter(t => t.doneOn).sort((a, b) => b.doneOn.localeCompare(a.doneOn));
+  const rank = t => `${t.date ?? '9999'}${t.time || '99'}`;
+  return state.tasks.filter(t => !t.doneOn && test(t)).sort((a, b) => rank(a).localeCompare(rank(b)));
+}
+
+export function homeLabel(state, home) {
+  const project = state.projects.find(p => p.id === home);
+  return project?.title ?? state.areas.find(a => a.id === home)?.title ?? '';
+}
+
+// Supprimer un contenant ne supprime jamais ses tâches : elles repassent en boîte de réception.
+export function removePlace(state, id) {
+  state.areas = state.areas.filter(a => a.id !== id);
+  state.projects = state.projects.filter(p => p.id !== id);
+  for (const p of state.projects) if (p.area === id) p.area = '';
+  for (const t of state.tasks) if (t.home === id) t.home = '';
+}
+
+/* ---------- Bilan de la semaine ---------- */
+
+// Le dimanche clôt la semaine en cours ; les autres jours, on regarde la dernière terminée.
+export const weekEnd = today => addDays(today, -weekday(today));
+
+export function weekReview(state, end) {
+  const total = (from, to) => {
+    const rows = state.routines.map(r => {
+      const row = { id: r.id, title: r.title, done: 0, total: 0 };
+      for (let day = from; day <= to; day = addDays(day, 1)) {
+        const d = routineDay(state, r, day);
+        if (d) { row.done += d.done; row.total += d.total; }
+      }
+      return row;
+    }).filter(r => r.total);
+    const done = rows.reduce((n, r) => n + r.done, 0), all = rows.reduce((n, r) => n + r.total, 0);
+    return { rows, done, total: all, rate: all ? Math.round(done / all * 100) : null };
+  };
+  const from = addDays(end, -6);
+  const now = total(from, end), before = total(addDays(from, -7), addDays(from, -1));
+  now.rows.sort((a, b) => b.done / b.total - a.done / a.total);
+  return { ...now, from, end, previous: before.rate, tasksDone: state.tasks.filter(t => t.doneOn >= from && t.doneOn <= end).length };
+}
+
+// Ce qui ne prend pas depuis trois semaines : un jour jamais coché, ou un horaire souvent sauté.
+export function advice(state, today) {
+  const out = [];
+  for (const r of state.routines) {
+    if (r.end) continue;
+    const { days, slots } = currentVersion(r);
+    const byDay = {}, bySlot = {};
+    for (let i = 1; i <= 21; i++) {
+      const day = addDays(today, -i);
+      if (!isScheduled(r, day)) continue;
+      for (const s of versionOn(r, day).slots) {
+        const key = `${r.id}:${s.id}`;
+        if (state.skips[day]?.[key]) continue;
+        const hit = state.done[day]?.[key] ? 1 : 0;
+        for (const [map, k] of [[byDay, weekday(day)], [bySlot, s.id]]) { map[k] ??= { n: 0, hit: 0 }; map[k].n++; map[k].hit += hit; }
+      }
+    }
+    const kept = Object.values(bySlot).some(s => s.hit);
+    const deadDay = days.length > 1 && kept && days.find(d => byDay[d]?.n >= 3 && !byDay[d].hit);
+    if (deadDay !== undefined && deadDay !== false) out.push({ key: `jour:${r.id}:${deadDay}`, routineId: r.id, title: r.title, day: deadDay });
+    const weak = slots.length > 1 && slots.find(s => bySlot[s.id]?.n >= 7 && bySlot[s.id].hit / bySlot[s.id].n < 0.35);
+    if (weak) out.push({ key: `horaire:${r.id}:${weak.id}`, routineId: r.id, title: r.title, slot: weak.id, time: weak.time });
+  }
+  return out.filter(a => !(state.dismissed[a.key] > addDays(today, -21))).slice(0, 2);
+}
+
+export function applyAdvice(state, a, today) {
+  const r = state.routines.find(x => x.id === a.routineId), v = currentVersion(r);
+  setSchedule(r, v.days.filter(d => d !== a.day), v.slots.filter(s => s.id !== a.slot), today);
 }
 
 /* ---------- Suggestion d'horaire ---------- */
@@ -196,6 +305,8 @@ export function parseQuick(input, today) {
   const D = DAYS.join('|');
   const dayIndex = name => DAYS.findIndex(d => name.toLowerCase().startsWith(d));
 
+  take('urgente?', () => { out.urgent = true; });
+
   // Répétitions
   take(`(?:tous les|chaque) ((?:${D})s?(?:(?:\\s*,\\s*|\\s+et\\s+)(?:${D})s?)*)`, list => {
     out.days = list.split(/\s*,\s*|\s+et\s+/i).map(dayIndex);
@@ -249,7 +360,7 @@ export function parseQuick(input, today) {
 
 export function quickLabel(q, today) {
   const when = q.days ? scheduleLabel({ days: q.days, slots: [] }) : dayLabel(q.date ?? today, today);
-  return [when, ...(q.times.length ? [q.times.join(', ')] : [])].join(' · ');
+  return [when, ...(q.times.length ? [q.times.join(', ')] : []), ...(q.urgent ? ['urgent'] : [])].join(' · ');
 }
 
 /* ---------- Export calendrier (.ics) : c'est l'iPhone qui sonne ---------- */

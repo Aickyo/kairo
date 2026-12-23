@@ -1,0 +1,74 @@
+// État partagé, enregistrement et petits outils d'affichage.
+import * as L from './logic.js';
+
+const STORE = 'kairo:v1';
+export const $ = selector => document.querySelector(selector);
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+export const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
+
+const today = L.dayKey(new Date());
+export const app = {
+  state: load(), today,
+  tab: 'today', list: null, // liste ouverte dans Tâches
+  selected: today, month: today.slice(0, 7),
+  render() {}, onSave() {},
+};
+
+function load() {
+  try {
+    const raw = localStorage.getItem(STORE);
+    return raw ? L.normalize(JSON.parse(raw)) : L.emptyState();
+  } catch {
+    // Données illisibles : on les met de côté plutôt que de les écraser.
+    try { localStorage.setItem(`${STORE}:illisible`, localStorage.getItem(STORE)); } catch { /* stockage indisponible */ }
+    return L.emptyState();
+  }
+}
+export function commit() {
+  try { localStorage.setItem(STORE, JSON.stringify(app.state)); }
+  catch { toast('Enregistrement impossible : le stockage du téléphone est plein ou bloqué.'); }
+  app.onSave();
+  app.render();
+}
+export const snapshot = () => JSON.stringify(app.state);
+export function undoTo(before) { return () => { app.state = L.normalize(JSON.parse(before)); commit(); }; }
+addEventListener('storage', e => { if (e.key === STORE) { app.state = load(); app.render(); } });
+
+let toastTimer;
+export function toast(text, undo) {
+  const el = $('#toast');
+  // Une feuille modale passe au-dessus de tout : le message doit vivre dedans pour rester visible.
+  const sheet = $('#sheet');
+  (sheet.open ? sheet : document.body).append(el);
+  el.innerHTML = `<span>${esc(text)}</span>${undo ? '<button type="button">Annuler</button>' : ''}`;
+  if (undo) el.querySelector('button').onclick = () => { undo(); el.classList.remove('show'); };
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), undo ? 6000 : 4500);
+}
+
+const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+export const ICON = {
+  today: svg('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'),
+  calendar: svg('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4"/>'),
+  tasks: svg('<path d="M10 6h10M10 12h10M10 18h10M3.5 6l1.3 1.3L7.2 5M3.5 12l1.3 1.3L7.2 11M3.5 18l1.3 1.3L7.2 17"/>'),
+  routines: svg('<path d="M4 11a8 8 0 0 1 14-4.5L20 8M20 4v4h-4M20 13a8 8 0 0 1-14 4.500L4 16M4 20v-4h4"/>'),
+  plus: svg('<path d="M12 5v14M5 12h14"/>'),
+  check: svg('<path d="m6.500 12.500 3.500 3.500 7.500-8"/>'),
+  prev: svg('<path d="m14.500 6-6 6 6 6"/>'),
+  next: svg('<path d="m9.500 6 6 6-6 6"/>'),
+  close: svg('<path d="m7 7 10 10M17 7 7 17"/>'),
+  settings: svg('<path d="M4 8h9M19 8h1M4 16h1M11 16h9"/><circle cx="16" cy="8" r="2.500"/><circle cx="8" cy="16" r="2.500"/>'),
+  planned: svg('<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M8 3v4M16 3v4M8 14h3M8 17h6"/>'),
+  urgent: svg('<path d="M12 4v10M12 18.500v.5"/>'),
+  all: svg('<path d="M5 13h4l1.500 2.500h3L15 13h4M5 13l2.500-7h9l2.500 7v5a1.500 1.500 0 0 1-1.500 1.500h-11A1.500 1.500 0 0 1 5 18z"/>'),
+  someday: svg('<rect x="4" y="5" width="16" height="4" rx="1.500"/><path d="M5.500 9v8.500A1.500 1.500 0 0 0 7 19h10a1.500 1.500 0 0 0 1.500-1.500V9M10 13h4"/>'),
+  done: svg('<circle cx="12" cy="12" r="8"/><path d="m8.500 12.300 2.500 2.500 4.500-5"/>'),
+  inbox: svg('<path d="M4 13h4l1.500 3h5l1.500-3h4M4 13v5a1.500 1.500 0 0 0 1.500 1.500h13A1.500 1.500 0 0 0 20 18v-5M12 4v7M9 8.500l3 3 3-3"/>'),
+  area: svg('<path d="m12 4 8 4.200-8 4.200-8-4.200zM4 12.500l8 4.200 8-4.200"/>'),
+  edit: svg('<path d="M5 19h3.500L19 8.500 15.500 5 5 15.500zM13 7.500l3.500 3.500"/>'),
+};
+
+export const LISTS = {
+  today: "Aujourd'hui", planned: 'Programmées', urgent: 'Urgentes', all: 'Toutes', someday: 'Sans date', done: 'Terminées', inbox: 'Boîte de réception',
+};
