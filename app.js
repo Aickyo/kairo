@@ -27,7 +27,6 @@ app.render = function render() {
   const same = focus && `#view [data-act="${focus.dataset.act}"]${['key', 'day', 'step', 'id', 'list', 'by', 'ml'].filter(k => focus.dataset[k]).map(k => `[data-${k}="${CSS.escape(focus.dataset[k])}"]`).join('')}`;
   const typing = document.activeElement?.matches?.('#view input, #view textarea') ? document.activeElement : null;
   const levels = new Map([...document.querySelectorAll('#view [data-fill]')].map(x => [x.dataset.fill, x.style.getPropertyValue('--p')]));
-  const scrolls = new Map([...document.querySelectorAll('#view [data-scroll]')].map(x => [x.dataset.scroll, x.scrollLeft]));
   const opened = [...document.querySelectorAll('#view details[open]')].map(d => d.dataset.keep);
   if (app.list && !L.SMART.includes(app.list) && ![...app.state.areas, ...app.state.projects].some(x => x.id === app.list)) app.list = null;
   const screen = `${app.tab}/${app.list}`, before = screen === shown ? capture() : null;
@@ -49,7 +48,6 @@ app.render = function render() {
     if (from && from !== to && !calm.matches) x.animate([{ '--p': from }, { '--p': to }], { duration: 500, easing: EASE });
     if (from && from !== to && to === '100%') pop(x.querySelector('svg'));
   }
-  for (const x of document.querySelectorAll('#view [data-scroll]')) x.scrollLeft = scrolls.get(x.dataset.scroll) ?? (x.querySelector('[data-first]')?.offsetLeft ?? 0) - 16;
   if (same) $(same)?.focus({ preventScroll: true });
   const slot = $('.hero');
   if (slot) { slot.prepend(hero.canvas); hero.draw(); }

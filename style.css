@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --bg: #000;
   --card: #0e0e10;
   --raised: #1a1a1d;
@@ -182,8 +182,6 @@ summary span { font-weight: 400; margin-left: 6px; }
 .strip-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 4px 4px; }
 .strip-head h2 { font-size: 21px; font-weight: 660; }
 .strip-head h2 span { margin-left: 6px; font-size: 15px; font-weight: 500; letter-spacing: -.01em; color: var(--faint); }
-.strip { display: flex; gap: 10px; margin: 0 -16px; padding: 2px 16px 4px; overflow-x: auto; scrollbar-width: none; position: relative; }
-.strip::-webkit-scrollbar { display: none; }
 
 /* Eau et météo, côte à côte */
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 26px; }
@@ -211,7 +209,7 @@ summary span { font-weight: 400; margin-left: 6px; }
 
 /* Widget météo */
 .sky { width: 100%; display: flex; flex-direction: column; justify-content: space-between; text-align: left; color: #fff; background: linear-gradient(160deg, #1d62bd, #3d86d6); transition: transform .15s; }
-.sky:active, .ev:active, .deck:active { transform: scale(.98); }
+.sky:active, .deck:active { transform: scale(.98); }
 .sky-night { background: linear-gradient(160deg, #11153a, #41397a); }
 .sky-cloud, .sky-fog { background: linear-gradient(160deg, #3d4d66, #63748c); }
 .sky-partly { background: linear-gradient(160deg, #2b5f9e, #5a83ad); }
@@ -228,13 +226,35 @@ summary span { font-weight: 400; margin-left: 6px; }
 .sky-hours { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding-top: 9px; border-top: 1px solid #ffffff33; }
 .sky-hours span { display: grid; justify-items: center; gap: 2px; font-size: 13px; }
 .sky-hours small { font-size: 12px; opacity: .9; }
-/* Widget agenda */
-.ev { flex: 0 0 158px; min-height: 84px; padding: 13px 15px; border-radius: 24px; text-align: left; color: #fff; display: flex; flex-direction: column; background: linear-gradient(170deg, #0000001a, #00000059), var(--c); transition: transform .15s; }
-.ev:only-child { flex: 1; }
-.ev small { font-size: 13px; font-weight: 560; }
-.ev b { flex: 1; margin-top: 3px; font-size: 17px; line-height: 1.2; font-weight: 640; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.ev span { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ev.over { opacity: .45; }
+/* Bandeau : agenda en frise */
+.hero-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.hero-stack { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.hero:has(.horizon) { min-height: 344px; }
+.hero:has(.horizon)::after { background: linear-gradient(0deg, #000000d9, #0000 40%), radial-gradient(90% 60% at 0 0, #000c, #0000 75%); }
+.whole { min-width: 0; display: grid; grid-template-columns: minmax(0, auto); justify-items: end; }
+.whole button { position: relative; max-width: min(170px, 100%); min-height: 34px; margin-bottom: 8px; padding: 0 13px; justify-content: flex-start; gap: 8px; border-radius: 99px; font-size: 14px; font-weight: 560; }
+.whole button::after { content: ''; position: absolute; inset: -5px 0; }
+.whole span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.whole i, .horizon-next i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--c); box-shadow: 0 0 10px var(--c), 0 0 0 1px #ffffff59; }
+.horizon { width: 100%; padding: 12px 16px 10px; display: block; text-align: left; transition: transform .15s; }
+.horizon:active { transform: scale(.98); }
+.horizon-next { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.horizon-next b { min-width: 0; font-size: 16px; font-weight: 620; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.horizon-next i { margin: 0 9px 1px 1px; }
+.horizon-next small { flex: none; font-size: 14px; color: #d0d0d8; font-variant-numeric: tabular-nums; }
+.rail { --h: 30px; position: relative; display: block; height: calc(var(--lanes) * (var(--h) + 4px) - 4px); margin: 12px 0 7px; }
+.rail::before, .rail u { content: ''; position: absolute; top: calc(50% - 1px); left: 0; height: 2px; border-radius: 2px; }
+.rail::before { right: 0; background: #ffffff33; }
+.rail u { background: #ffffffd9; }
+.slot-ev { position: absolute; top: calc(var(--lane) * (var(--h) + 4px)); height: var(--h); min-width: 9px; padding: 0 8px; border-radius: 10px; overflow: hidden; line-height: var(--h); text-align: center; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 640; color: #fff;
+  text-shadow: 0 1px 3px #000a; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 84%, #fff), color-mix(in srgb, var(--c) 84%, #000)); box-shadow: 0 2px 20px var(--c), inset 0 1px #ffffff73, inset 0 0 0 1px #ffffff1f; }
+.slot-ev:empty { padding: 0; border-radius: 7px; }
+.slot-ev.past { filter: saturate(.6) brightness(.62); box-shadow: inset 0 1px #ffffff40; }
+.rail em { position: absolute; top: -5px; bottom: -5px; width: 3px; margin-left: -1.5px; border-radius: 3px; background: #fff; box-shadow: 0 0 14px #bea8f5, 0 0 4px #fff; animation: beat 2.4s ease-in-out infinite alternate; }
+@keyframes beat { to { box-shadow: 0 0 22px #bea8f5, 0 0 8px #fff; } }
+.horizon-hours { position: relative; display: block; height: 16px; font-variant-numeric: tabular-nums; }
+.horizon-hours small { position: absolute; transform: translateX(-50%); font-size: 12px; color: #c3c3cb; white-space: nowrap; }
+.horizon-hours .first { transform: none; } .horizon-hours .last { transform: translateX(-100%); }
 
 /* Routines du jour */
 .morning { --t: #ffb347; } .day { --t: #5cc8f2; } .evening { --t: #b39bff; }

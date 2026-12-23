@@ -211,6 +211,34 @@ export function streak(state, routine, today) {
   return count;
 }
 
+/* ---------- Agenda du jour en frise ---------- */
+
+// Place les événements d'un jour entre 8 h et 20 h (plus large s'il le faut), en pourcentages.
+// focus : l'événement en cours, sinon le prochain ; wait : minutes avant son début, 0 s'il est en cours.
+export function dayLine(events, day, time) {
+  const whole = events.filter(e => e.allDay), now = toMinutes(time);
+  const items = events.filter(e => !e.allDay).map(e => {
+    const starts = e.first === day, ends = e.last === day, start = starts ? toMinutes(e.time) : 0;
+    const end = !ends ? 1440 : e.end ? (toMinutes(e.end) || 1440) : start + 30;
+    return { e, start, end, lo: starts ? start : end - 60, hi: ends ? end : start + 60 };
+  });
+  if (!items.length) return { whole, items, focus: null };
+  const from = Math.max(0, Math.min(8, ...items.map(i => Math.floor(i.lo / 60)))), to = Math.min(24, Math.max(20, ...items.map(i => Math.ceil(i.hi / 60))));
+  const at = min => (Math.min(to * 60, Math.max(from * 60, min)) - from * 60) / ((to - from) * 60) * 100, lanes = [];
+  for (const i of items) {
+    i.lane = lanes.findIndex(end => end <= i.start);
+    if (i.lane < 0) i.lane = lanes.length;
+    lanes[i.lane] = i.end;
+    i.left = at(i.start);
+    i.width = at(i.end) - i.left;
+    i.past = i.end <= now;
+  }
+  const current = items.find(i => i.start <= now && i.end > now), focus = current ?? items.find(i => i.start > now) ?? null;
+  const step = Math.ceil((to - from) / 3), hours = [];
+  for (let h = from; h <= to; h += step) hours.push({ h, left: at(h * 60) });
+  return { whole, items, lanes: lanes.length, hours, now: now >= from * 60 && now <= to * 60 ? at(now) : null, focus, wait: focus && !current ? focus.start - now : 0 };
+}
+
 /* ---------- Tâches, domaines, projets ---------- */
 
 export const SMART = ['today', 'planned', 'urgent', 'all', 'someday', 'done', 'inbox'];

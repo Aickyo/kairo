@@ -1,4 +1,4 @@
-﻿// Accueil : l'important d'abord (prochaine étape, agenda, tâches), puis eau, météo et routines.
+// Accueil : un bandeau (score, agenda en frise, prochaine étape), puis tâches, eau, météo et routines.
 import * as L from './logic.js';
 import { app, esc, ICON } from './store.js';
 import * as agenda from './agenda.js';
@@ -19,11 +19,11 @@ export function viewToday() {
         <button type="button" class="go" data-act="toggle" data-kind="${next.kind}" data-id="${esc(next.id)}" data-key="${esc(next.key)}" data-day="${today}" aria-label="C'est fait : ${esc(next.title)}">${ICON.check}</button></div>`
     : `<div class="glass"><div class="glass-text"><span class="spectrum">${total ? 'Tout est coché' : 'Rien de prévu'}</span><b>${total ? 'Journée bouclée' : 'Ta journée est libre'}</b></div></div>`;
 
+  const line = hide['home:agenda'] ? null : L.dayLine(agenda.eventsOn(today), today, time);
   const tiles = [hide['home:water'] ? '' : waterWidget(time), hide['home:weather'] ? '' : weatherWidget()].filter(Boolean);
   return `<div class="narrow home">${head(date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`)}
-      <section class="hero" aria-label="Journée : ${done} sur ${total}"><strong class="score">${done}<span>/${total}</span></strong>${step}</section>
+      <section class="hero" aria-label="Journée : ${done} sur ${total}"><div class="hero-top"><strong class="score">${done}<span>/${total}</span></strong>${line ? wholeDay(line.whole) : ''}</div><div class="hero-stack">${line?.items.length ? horizon(line) : ''}${step}</div></section>
       ${notice(now, total)}
-      ${hide['home:agenda'] ? '' : agendaStrip(time)}
       ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
       ${tiles.length ? `<div class="tiles n${tiles.length}" data-k="tiles">${tiles.join('')}</div>` : ''}
       ${hide['home:routines'] ? '' : routineStrip(all.filter(o => o.kind === 'routine'))}</div>`;
@@ -57,21 +57,25 @@ function weatherWidget() {
     <span class="sky-hours">${nextHours(data, 4).slice(1).map(h => `<span><small>${h.hour}</small>${weatherIcon(h.code, h.isDay)}<b>${h.temp}°</b></span>`).join('')}</span></button>`;
 }
 
-/* ---------- Agenda ---------- */
+/* ---------- Agenda, dans le bandeau ---------- */
 
-function agendaStrip(time) {
-  const { today } = app;
-  const card = e => {
-    const start = e.first === today ? e.time : '', end = e.last === today && !(e.end === '00:00' && e.time > e.end) ? e.end : '';
-    const over = !e.allDay && e.last === today && (end || (e.end ? '' : e.time) || '24') < time;
-    const wait = start ? L.toMinutes(start) - L.toMinutes(time) : 0;
-    const when = e.allDay ? (e.last > today ? `Jusqu'au ${L.toDate(e.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' })}` : 'Journée') : e.end ? `${e.time} – ${e.end}` : e.time;
-    const tag = over ? 'Terminé' : e.allDay ? '' : wait > 0 ? (wait <= 90 ? `Dans ${wait} min` : '') : 'En cours';
-    return { over, html: `<button type="button" class="ev${over ? ' over' : ''}" style="--c:${e.color}" data-act="day" data-day="${today}"><small>${when}</small><b>${esc(e.title)}</b><span>${tag || esc(e.place)}</span></button>` };
-  };
-  if (!agenda.eventsOn(today).length) return '';
-  const cards = agenda.eventsOn(today).map(card).sort((a, b) => a.over - b.over);
-  return `<section>${title('Agenda', 'tab', ' data-tab="calendar"', 'Calendrier')}<div class="strip" data-scroll="agenda" data-k="agenda">${cards.map(c => c.html).join('')}</div></section>`;
+const openToday = () => `data-act="day" data-day="${app.today}"`;
+
+// Les événements de la journée entière, en pastilles à côté du score.
+function wholeDay(events) {
+  if (!events.length) return '';
+  const more = events.length - 2;
+  return `<div class="whole">${events.slice(0, 2).map(e => `<button type="button" class="glass" style="--c:${e.color}" ${openToday()}><i></i><span>${esc(e.title)}</span></button>`).join('')}${more > 0 ? `<button type="button" class="glass" ${openToday()} aria-label="${more} de plus à l'agenda">+${more}</button>` : ''}</div>`;
+}
+
+const during = min => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, '0')}` : ''}`);
+
+function horizon({ items, lanes, hours, now, focus, wait }) {
+  const f = focus?.e, when = !f ? '' : wait ? `Dans ${during(wait)}` : f.end ? `Jusqu'à ${f.end}` : 'En cours';
+  return `<button type="button" class="glass horizon" ${openToday()} aria-label="Agenda : ${esc(items.map(i => `${i.e.time} ${i.e.title}`).join(', '))}">
+      <span class="horizon-next">${f ? `<b><i style="--c:${f.color}"></i>${wait ? `${f.time} ` : ''}${esc(f.title)}</b><small>${when}</small>` : '<b>Agenda terminé</b>'}</span>
+      <span class="rail" style="--lanes:${lanes}"><u style="width:${now ?? (items.every(i => i.past) ? 100 : 0)}%"></u>${items.map(i => `<span class="slot-ev${i.past ? ' past' : ''}" style="--c:${i.e.color};--lane:${i.lane};left:${i.left.toFixed(1)}%;width:${i.width.toFixed(1)}%">${i.width >= 20 ? esc(i.e.title) : ''}</span>`).join('')}${now === null ? '' : `<em style="left:${now.toFixed(1)}%"></em>`}</span>
+      <span class="horizon-hours">${hours.map(x => `<small class="${x.left < 1 ? 'first' : x.left > 99 ? 'last' : ''}" style="left:${x.left.toFixed(1)}%">${x.h} h</small>`).join('')}</span></button>`;
 }
 
 /* ---------- Routines : une ligne chacune, le rond se remplit au fil des prises ---------- */
