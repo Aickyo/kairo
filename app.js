@@ -4,7 +4,7 @@ import * as agenda from './agenda.js';
 import { app, $, commit, save, toast, snapshot, undoTo, ICON } from './store.js';
 import { viewCalendar, viewRoutines, fitCalendar } from './views.js';
 import { viewTasks, startEdit, openCard, focusCard, removeTask, finishEdit, keepEdit, editing, clearSearch, growAll, EDIT_ACTIONS } from './tasks.js';
-import { viewToday } from './home.js';
+import { viewToday, onPageScroll, goToPage, restorePage } from './home.js';
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys } from './sheets.js';
@@ -29,7 +29,7 @@ app.render = function render() {
   const levels = new Map([...document.querySelectorAll('#view [data-fill]')].map(x => [x.dataset.fill, x.style.getPropertyValue('--p')]));
   const opened = [...document.querySelectorAll('#view details[open]')].map(d => d.dataset.keep);
   if (app.list && !L.SMART.includes(app.list) && ![...app.state.areas, ...app.state.projects].some(x => x.id === app.list)) app.list = null;
-  const screen = `${app.tab}/${app.list}`, before = screen === shown ? capture() : null;
+  const screen = `${app.tab}/${app.list}`, fresh = screen !== shown, before = fresh ? null : capture();
   shown = screen;
   $('#view').innerHTML = VIEWS[app.tab]();
   if (app.tab === 'calendar' && fitCalendar()) $('#view').innerHTML = VIEWS.calendar();
@@ -50,7 +50,7 @@ app.render = function render() {
   }
   if (same) $(same)?.focus({ preventScroll: true });
   const slot = $('.hero');
-  if (slot) { slot.prepend(hero.canvas); hero.draw(); }
+  if (slot) { slot.prepend(hero.canvas); hero.draw(); restorePage(fresh); }
   play(before);
   refreshSheet();
 };
@@ -93,6 +93,7 @@ function changeMonth(step) {
 const ACTIONS = {
   ...SHEET_ACTIONS, ...EDIT_ACTIONS,
   tab: el => { const back = !!el.closest('.bar-top'); go(() => { app.tab = el.dataset.tab; app.list = null; }, back ? -40 : 0); if (!back) pop($('#nav [aria-current] svg')); },
+  page: el => goToPage(+el.dataset.step, calm.matches ? 'auto' : 'smooth'),
   open: el => go(() => { app.tab = 'tasks'; app.list = el.dataset.list; }, el.closest('.bar-top') ? -40 : 40),
   'close-list': () => go(() => { app.list = null; }, -40),
   // Dans Tâches, la carte s'ouvre sur place ; depuis la racine, en tête de « Toutes ».
@@ -239,6 +240,7 @@ function tick() {
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepEdit(); else tick(); });
 setInterval(tick, 15000);
+$('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) onPageScroll(e.target); }, true);
 
 /* ---------- Démarrage ---------- */
 

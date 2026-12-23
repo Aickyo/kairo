@@ -1,4 +1,4 @@
-// Accueil : un bandeau (score, agenda en frise, prochaine étape), puis tâches, eau, météo et routines.
+// Accueil : un bandeau (score, prochain rendez-vous, prochaine étape), puis tâches, eau, météo et routines.
 import * as L from './logic.js';
 import { app, esc, ICON } from './store.js';
 import * as agenda from './agenda.js';
@@ -19,10 +19,11 @@ export function viewToday() {
         <button type="button" class="go" data-act="toggle" data-kind="${next.kind}" data-id="${esc(next.id)}" data-key="${esc(next.key)}" data-day="${today}" aria-label="C'est fait : ${esc(next.title)}">${ICON.check}</button></div>`
     : `<div class="glass"><div class="glass-text"><span class="spectrum">${total ? 'Tout est coché' : 'Rien de prévu'}</span><b>${total ? 'Journée bouclée' : 'Ta journée est libre'}</b></div></div>`;
 
-  const line = hide['home:agenda'] ? null : L.dayLine(agenda.eventsOn(today), today, time);
+  const ahead = hide['home:agenda'] ? { whole: [], items: [] } : L.dayAhead(agenda.eventsOn(today), today, time);
+  const later = hide['home:agenda'] ? null : L.nextMeeting(agenda.eventsOn, today);
   const tiles = [hide['home:water'] ? '' : waterWidget(time), hide['home:weather'] ? '' : weatherWidget()].filter(Boolean);
   return `<div class="narrow home">${head(date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`)}
-      <section class="hero" aria-label="Journée : ${done} sur ${total}"><div class="hero-top"><strong class="score">${done}<span>/${total}</span></strong>${line ? wholeDay(line.whole) : ''}</div><div class="hero-stack">${line?.items.length ? horizon(line) : ''}${step}</div></section>
+      ${ahead.items.length ? poster(ahead, later, step, done, total) : `<section class="hero" aria-label="Journée : ${done} sur ${total}"><div class="hero-top"><div><strong class="score">${done}<span>/${total}</span></strong>${later ? soon(later) : ''}</div>${wholeDay(ahead.whole, 2)}</div>${step}</section>`}
       ${notice(now, total)}
       ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
       ${tiles.length ? `<div class="tiles n${tiles.length}" data-k="tiles">${tiles.join('')}</div>` : ''}
@@ -59,23 +60,67 @@ function weatherWidget() {
 
 /* ---------- Agenda, dans le bandeau ---------- */
 
-const openToday = () => `data-act="day" data-day="${app.today}"`;
+const openDay = day => `data-act="day" data-day="${day}"`;
 
-// Les événements de la journée entière, en pastilles à côté du score.
-function wholeDay(events) {
+// Les événements de la journée entière, en pastilles.
+function wholeDay(events, max) {
   if (!events.length) return '';
-  const more = events.length - 2;
-  return `<div class="whole">${events.slice(0, 2).map(e => `<button type="button" class="glass" style="--c:${e.color}" ${openToday()}><i></i><span>${esc(e.title)}</span></button>`).join('')}${more > 0 ? `<button type="button" class="glass" ${openToday()} aria-label="${more} de plus à l'agenda">+${more}</button>` : ''}</div>`;
+  const more = events.length - max, open = openDay(app.today);
+  return `<div class="whole">${events.slice(0, max).map(e => `<button type="button" class="glass" style="--c:${e.color}" ${open}><i></i><span>${esc(e.title)}</span></button>`).join('')}${more > 0 ? `<button type="button" class="glass" ${open} aria-label="${more} de plus à l'agenda">+${more}</button>` : ''}</div>`;
 }
 
 const during = min => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, '0')}` : ''}`);
+const dayName = ({ day, n }) => {
+  if (n === 1) return 'Demain';
+  const name = L.toDate(day).toLocaleDateString('fr-FR', n < 7 ? { weekday: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' });
+  return name[0].toUpperCase() + name.slice(1);
+};
 
-function horizon({ items, lanes, hours, now, focus, wait }) {
-  const f = focus?.e, when = !f ? '' : wait ? `Dans ${during(wait)}` : f.end ? `Jusqu'à ${f.end}` : 'En cours';
-  return `<button type="button" class="glass horizon" ${openToday()} aria-label="Agenda : ${esc(items.map(i => `${i.e.time} ${i.e.title}`).join(', '))}">
-      <span class="horizon-next">${f ? `<b><i style="--c:${f.color}"></i>${wait ? `${f.time} ` : ''}${esc(f.title)}</b><small>${when}</small>` : '<b>Agenda terminé</b>'}</span>
-      <span class="rail" style="--lanes:${lanes}"><u style="width:${now ?? (items.every(i => i.past) ? 100 : 0)}%"></u>${items.map(i => `<span class="slot-ev${i.past ? ' past' : ''}" style="--c:${i.e.color};--lane:${i.lane};left:${i.left.toFixed(1)}%;width:${i.width.toFixed(1)}%">${i.width >= 20 ? esc(i.e.title) : ''}</span>`).join('')}${now === null ? '' : `<em style="left:${now.toFixed(1)}%"></em>`}</span>
-      <span class="horizon-hours">${hours.map(x => `<small class="${x.left < 1 ? 'first' : x.left > 99 ? 'last' : ''}" style="left:${x.left.toFixed(1)}%">${x.h} h</small>`).join('')}</span></button>`;
+// Rien aujourd'hui : le prochain rendez-vous tient sur une ligne, sous le score.
+const soon = later => `<button type="button" class="glass soon" style="--c:${later.e.color}" ${openDay(later.day)}><i></i><span>${dayName(later)}, ${esc(later.e.title)}</span></button>`;
+
+// L'affiche : un rendez-vous par page, on glisse pour voir les suivants, puis celui d'un autre jour.
+function poster({ whole, items }, later, step, done, total) {
+  const { today } = app;
+  const pages = items.map(({ e, wait }) => ({
+    e, day: today, when: wait ? `Dans ${during(wait)}` : 'En ce moment',
+    hours: e.first !== today ? (e.last === today && e.end ? `Jusqu'à ${e.end}` : 'Toute la journée') : e.end && e.last === today ? `${e.time} – ${e.end}` : e.time,
+  }));
+  if (later) pages.push({ e: later.e, day: later.day, when: dayName(later), hours: later.e.end && later.e.last === later.day ? `${later.e.time} – ${later.e.end}` : later.e.time });
+  const page = ({ e, day, when, hours }) => `<button type="button" class="page" style="--c:${e.color}" data-key="${esc(`${day}|${e.id}`)}" ${openDay(day)}><span class="page-when">${when}</span><strong class="${e.title.length > 12 ? 'long' : ''}">${esc(e.title)}</strong><span class="page-hours">${hours}</span></button>`;
+  const dots = pages.length < 2 ? '' : `<div class="dots">${pages.map((p, i) => `<button type="button" data-act="page" data-step="${i}" aria-label="Rendez-vous ${i + 1} sur ${pages.length}"><i></i></button>`).join('')}</div>`;
+  const foot = dots || whole.length ? `<div class="hero-foot">${dots}${wholeDay(whole, 1)}</div>` : '';
+  return `<section class="hero poster" style="--c:${pages[0].e.color}" aria-label="Prochain rendez-vous et journée">
+      <span class="mini" role="img" aria-label="${done} sur ${total} fait"><i data-fill="score" style="--p:${total ? Math.round(done / total * 100) : 0}%"></i><b>${done}/${total}</b></span>
+      <div class="pages">${pages.map(page).join('')}</div><div class="hero-stack">${foot}${step}</div></section>`;
+}
+
+let seen = null; // page choisie en glissant ; null : la première, donc toujours le prochain rendez-vous
+const pagesOf = () => document.querySelector('.pages');
+
+// Le fond prend la couleur de la page affichée.
+function tint(box) {
+  const i = Math.max(0, Math.min(box.children.length - 1, Math.round(box.scrollLeft / (box.clientWidth || 1)))), hero = box.closest('.hero');
+  hero.style.setProperty('--c', box.children[i].style.getPropertyValue('--c'));
+  hero.querySelectorAll('.dots button').forEach((d, n) => d.setAttribute('aria-current', n === i));
+  return i;
+}
+export function onPageScroll(box) {
+  const i = tint(box);
+  seen = i ? box.children[i].dataset.key : null;
+}
+export function goToPage(i, behavior) {
+  const box = pagesOf();
+  box?.scrollTo({ left: i * box.clientWidth, behavior });
+}
+// Après un rendu, on retrouve la page que l'on regardait.
+export function restorePage(fresh) {
+  const box = pagesOf();
+  if (fresh) seen = null;
+  if (!box) return;
+  const i = [...box.children].findIndex(p => p.dataset.key === seen);
+  if (i > 0) box.scrollLeft = i * box.clientWidth;
+  tint(box);
 }
 
 /* ---------- Routines : une ligne chacune, le rond se remplit au fil des prises ---------- */
