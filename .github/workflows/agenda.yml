@@ -1,3 +1,7 @@
+# Récupère l'agenda Proton chaque heure, le chiffre, et le dépose dans la branche « agenda ».
+# Secrets à créer (Settings → Secrets and variables → Actions) :
+#   AGENDA_URL : le lien de partage Proton (plusieurs liens possibles, un par ligne)
+#   AGENDA_CLE : la clé affichée dans les réglages de Kairo
 name: Agenda
 on:
   schedule:

@@ -2,18 +2,20 @@
 import * as L from './logic.js';
 import * as agenda from './agenda.js';
 import { app, $, commit, save, toast, snapshot, undoTo, ICON } from './store.js';
-import { viewCalendar, viewRoutines } from './views.js';
-import { viewTasks, startEdit, finishEdit, keepEdit, editing, clearSearch, growAll, EDIT_ACTIONS } from './tasks.js';
+import { viewCalendar, viewRoutines, fitCalendar } from './views.js';
+import { viewTasks, startEdit, openCard, focusCard, removeTask, finishEdit, keepEdit, editing, clearSearch, growAll, EDIT_ACTIONS } from './tasks.js';
 import { viewToday } from './home.js';
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
-import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, tomorrow, skipKeys } from './sheets.js';
+import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys } from './sheets.js';
 import { createHero } from './hero.js';
+import { initGestures, busy } from './gestures.js';
+import { calm, EASE, capture, play, arrive, pop } from './motion.js';
 
 const hero = createHero();
 const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, routines: viewRoutines, settings: viewSettings };
 const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['settings', 'Réglages']];
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
+let shown = ''; // écran affiché
 
 app.render = function render() {
   const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
@@ -28,7 +30,10 @@ app.render = function render() {
   const scrolls = new Map([...document.querySelectorAll('#view [data-scroll]')].map(x => [x.dataset.scroll, x.scrollLeft]));
   const opened = [...document.querySelectorAll('#view details[open]')].map(d => d.dataset.keep);
   if (app.list && !L.SMART.includes(app.list) && ![...app.state.areas, ...app.state.projects].some(x => x.id === app.list)) app.list = null;
+  const screen = `${app.tab}/${app.list}`, before = screen === shown ? capture() : null;
+  shown = screen;
   $('#view').innerHTML = VIEWS[app.tab]();
+  if (app.tab === 'calendar' && fitCalendar()) $('#view').innerHTML = VIEWS.calendar();
   for (const d of document.querySelectorAll('#view details')) d.open = opened.includes(d.dataset.keep);
   // Une saisie en cours survit au rendu ; les jauges glissent de l'ancien niveau au nouveau.
   const field = typing?.id && document.getElementById(typing.id);
@@ -41,12 +46,14 @@ app.render = function render() {
   growAll();
   for (const x of document.querySelectorAll('#view [data-fill]')) {
     const from = levels.get(x.dataset.fill), to = x.style.getPropertyValue('--p');
-    if (from && from !== to && !calm.matches) x.animate([{ '--p': from }, { '--p': to }], { duration: 500, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    if (from && from !== to && !calm.matches) x.animate([{ '--p': from }, { '--p': to }], { duration: 500, easing: EASE });
+    if (from && from !== to && to === '100%') pop(x.querySelector('svg'));
   }
   for (const x of document.querySelectorAll('#view [data-scroll]')) x.scrollLeft = scrolls.get(x.dataset.scroll) ?? (x.querySelector('[data-first]')?.offsetLeft ?? 0) - 16;
   if (same) $(same)?.focus({ preventScroll: true });
   const slot = $('.hero');
   if (slot) { slot.prepend(hero.canvas); hero.draw(); }
+  play(before);
   refreshSheet();
 };
 
@@ -56,13 +63,13 @@ app.onSave = function updateBadge() {
   navigator.setAppBadge(total - done).catch(() => {});
 };
 
-// Changer d'écran : le nouveau arrive de la droite, un retour vient de la gauche.
+// Changer d'écran : une liste arrive de la droite, un retour vient de la gauche, un onglet se compose élément par élément.
 function go(change, from = 0) {
   change();
   clearSearch();
   app.render();
   scrollTo(0, 0);
-  if (from && !calm.matches) $('#view').firstElementChild.animate([{ transform: `translateX(${from}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  arrive(from);
 }
 
 // Une tâche cochée reste visible un instant, le temps de se raviser, puis s'en va.
@@ -70,25 +77,33 @@ let settle = 0;
 function settleRows() {
   clearTimeout(settle);
   settle = setTimeout(() => {
-    if (drag || editing()) return settleRows();
+    if (busy() || editing()) return settleRows();
     document.querySelectorAll('#view .settling').forEach(x => x.classList.add('leaving'));
     settle = setTimeout(app.render, 300);
   }, 1100);
 }
 
 function changeMonth(step) {
+  if (app.tab !== 'calendar') return;
   const d = L.toDate(`${app.month}-01`);
   d.setMonth(d.getMonth() + step);
   app.month = L.dayKey(d).slice(0, 7);
   app.render();
+  if (!calm.matches) $('.cal-grid').animate([{ transform: `translateX(${step * 45}%)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: EASE });
 }
 
 const ACTIONS = {
   ...SHEET_ACTIONS, ...EDIT_ACTIONS,
-  tab: el => go(() => { app.tab = el.dataset.tab; app.list = null; }),
+  tab: el => { const back = !!el.closest('.bar-top'); go(() => { app.tab = el.dataset.tab; app.list = null; }, back ? -40 : 0); if (!back) pop($('#nav [aria-current] svg')); },
   open: el => go(() => { app.tab = 'tasks'; app.list = el.dataset.list; }, el.closest('.bar-top') ? -40 : 40),
   'close-list': () => go(() => { app.list = null; }, -40),
-  add: () => (app.tab === 'tasks' && app.list && app.list !== 'done' ? startEdit() : addHere()),
+  // Dans Tâches, la carte s'ouvre sur place ; depuis la racine, en tête de « Toutes ».
+  add: () => {
+    if (app.tab !== 'tasks') return addHere();
+    if (app.list && app.list !== 'done') return startEdit();
+    go(() => { app.list = 'all'; openCard(); }, 40);
+    focusCard();
+  },
   'cal-toggle': el => {
     const c = agenda.list().find(x => x.id === el.dataset.id);
     agenda.setPref(c.id, { hidden: !c.hidden }, app.today);
@@ -102,7 +117,7 @@ const ACTIONS = {
     navigator.storage?.persist?.();
     save();
     // La case se remplit, puis la ligne s'en va.
-    const line = el.closest('#view .row');
+    const line = el.closest('#view .row:not(.habit)');
     if (line && !calm.matches) {
       const on = el.classList.toggle('on');
       el.setAttribute('aria-checked', on);
@@ -110,9 +125,9 @@ const ACTIONS = {
       settleRows();
     } else {
       app.render();
-      if (!calm.matches) $(`#view .bubble[data-key="${CSS.escape(key)}"] i`)?.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], 320);
+      pop($(`#view .slot-pill[data-key="${CSS.escape(key)}"]`));
     }
-    if (L.progress(app.state, app.today, app.today).done > before) hero.flow();
+    if (L.progress(app.state, app.today, app.today).done > before) { hero.flow(); pop($('#view .score')); }
   },
   ring: el => {
     const project = app.state.projects.find(p => p.id === el.dataset.id), before = snapshot();
@@ -122,13 +137,21 @@ const ACTIONS = {
   },
   fold: el => { const { closed } = app.state, { key } = el.dataset; if (closed[key]) delete closed[key]; else closed[key] = true;
     commit();
-    if (closed[key] && !calm.matches) $(`#view [data-key="${CSS.escape(key)}"]`)?.closest('li')?.querySelector('.projects')?.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], 220);
+    if (!calm.matches) $(`#view [data-key="${CSS.escape(key)}"] svg`)?.animate([{ transform: `rotate(${closed[key] ? 0 : 180}deg)` }, { transform: `rotate(${closed[key] ? 180 : 0}deg)` }], { duration: 240, easing: EASE });
   },
   hide: el => { const { hide } = app.state, { key } = el.dataset; if (hide[key]) delete hide[key]; else hide[key] = true; commit(); },
   drink: el => {
     const goal = app.state.waterGoal, before = app.state.water[app.today] ?? 0;
     L.drink(app.state, app.today, Number(el.dataset.ml), L.nowTime(new Date()));
     commit();
+    const glass = $('#view .water');
+    if (glass && !calm.matches) {
+      const splash = Object.assign(document.createElement('span'), { className: 'splash', textContent: `+${el.dataset.ml}` });
+      glass.append(splash);
+      splash.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none', offset: .3 }, { opacity: 0, transform: 'translateY(-34px)' }], { duration: 900, easing: 'ease-out' });
+      setTimeout(() => splash.remove(), 880);
+      glass.querySelector('.cup').animate([{ transform: 'none' }, { transform: 'rotate(-5deg)' }, { transform: 'rotate(4deg)' }, { transform: 'none' }], 420);
+    }
     if (before < goal && app.state.water[app.today] >= goal) toast('Objectif d\'eau atteint');
   },
   undrink: () => { L.undrink(app.state, app.today); commit(); },
@@ -161,61 +184,19 @@ document.addEventListener('click', e => {
   if (el && !el.disabled) ACTIONS[el.dataset.act](el);
 });
 
-/* ---------- Glisser une ligne vers la gauche ---------- */
-
-const REACH = 96;
-let drag = null, swallow = false;
-const view = $('#view');
-
-view.addEventListener('pointerdown', e => {
-  const line = e.target.closest('[data-swipe]');
-  swallow = false;
-  if (line && e.isPrimary && e.button === 0) drag = { line, inner: line.querySelector('.row-in'), x: e.clientX, y: e.clientY, dx: 0, on: false };
+initGestures({
+  swipe: (act, line) => {
+    const { id } = line.dataset;
+    if (act === 'toggle' || act === 'reopen') return ACTIONS.toggle(line.querySelector('[data-act=toggle]'));
+    if (act === 'delete') return removeTask(id);
+    if (act === 'skip') return skipKeys(id, [...new Set([...line.querySelectorAll('[data-act=toggle]')].filter(x => !app.state.done[app.today]?.[x.dataset.key]).map(x => x.dataset.key))]);
+    moveTo(id, act === 'today' ? app.today : L.addDays(app.today, 1));
+  },
+  back: button => ACTIONS[button.dataset.act](button),
+  month: changeMonth,
 });
-view.addEventListener('pointermove', e => {
-  if (!drag || !e.isPrimary) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (!drag.on) {
-    if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
-    if (dx > -10) return;
-    drag.on = true;
-    drag.line.classList.add('dragging');
-    drag.line.setPointerCapture(e.pointerId);
-  }
-  drag.dx = Math.min(0, dx);
-  drag.inner.style.transform = `translateX(${drag.dx}px)`;
-  drag.line.classList.toggle('ready', drag.dx < -REACH);
-});
-function release(e) {
-  if (!drag) return;
-  const { line, inner, dx, on } = drag;
-  drag = null;
-  if (!on) return;
-  swallow = true;
-  setTimeout(() => { swallow = false; }, 50);
-  line.classList.remove('dragging', 'ready');
-  inner.style.transform = '';
-  if (e.type !== 'pointerup' || dx > -REACH) return;
-  if (line.dataset.swipe === 'tomorrow') tomorrow(line.dataset.id); else skipKeys(line.dataset.id, [line.dataset.key]);
-}
-view.addEventListener('pointerup', release);
-view.addEventListener('pointercancel', release);
-
-// Glisser le calendrier de côté change de mois.
-let swipe = null;
-view.addEventListener('pointerdown', e => { swipe = e.isPrimary && e.target.closest('.cal-grid') ? { x: e.clientX, y: e.clientY } : null; });
-view.addEventListener('pointercancel', () => { swipe = null; });
-view.addEventListener('pointerup', e => {
-  if (!swipe) return;
-  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
-  swipe = null;
-  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 2) return;
-  swallow = true;
-  setTimeout(() => { swallow = false; }, 50);
-  changeMonth(dx < 0 ? 1 : -1);
-});
-// Le clic qui suit un glissement ne doit pas ouvrir la fiche.
-view.addEventListener('click', e => { if (swallow) { e.stopPropagation(); e.preventDefault(); swallow = false; } }, true);
+let resizing = 0;
+addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (app.tab === 'calendar' && !busy()) app.render(); }, 150); });
 
 /* ---------- Horloge et rappels ---------- */
 
@@ -225,11 +206,11 @@ async function syncAgenda() {
   if (!agenda.agendaKey() || Date.now() - lastSync < 15 * 60000) return;
   lastSync = Date.now();
   await agenda.sync(app.today);
-  if (!drag && !editing()) app.render();
+  if (!busy() && !editing()) app.render();
 }
 
 async function syncWeather() {
-  if (await refreshWeather(app.state.place) && app.tab === 'today' && !drag) app.render();
+  if (await refreshWeather(app.state.place) && app.tab === 'today' && !busy()) app.render();
 }
 
 function tick() {
@@ -248,7 +229,7 @@ function tick() {
   const isDue = at => at && at <= time && at > lastMinute && at >= since;
   const due = [...L.occurrences(app.state, day, day).filter(o => !o.done && !o.skipped), ...agenda.eventsOn(day)].filter(o => isDue(o.time));
   lastMinute = time;
-  if (app.tab === 'today' && !drag && !$('#sheet').open) app.render();
+  if (app.tab === 'today' && !busy() && !$('#sheet').open) app.render();
   syncAgenda();
   syncWeather();
   if (!due.length) return;
@@ -264,6 +245,7 @@ setInterval(tick, 15000);
 /* ---------- Démarrage ---------- */
 
 app.render();
+arrive();
 app.onSave();
 if (!app.state.ready) openWelcome();
 agenda.start(app.today).then(() => { app.render(); return syncAgenda(); });

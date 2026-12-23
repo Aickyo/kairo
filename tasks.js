@@ -20,7 +20,7 @@ function ring(p, big = false) {
 }
 function projectRow(p) {
   const s = L.projectStatus(app.state, p);
-  return `<li class="project${s.complete ? ' complete' : ''}">${ring(p)}<button type="button" class="place" data-act="open" data-list="${esc(p.id)}"><b>${esc(p.title)}</b>${count(s.open)}</button></li>`;
+  return `<li class="project${s.complete ? ' complete' : ''}" data-k="p-${esc(p.id)}" data-id="${esc(p.id)}">${ring(p)}<button type="button" class="place" data-act="open" data-list="${esc(p.id)}"><b>${esc(p.title)}</b>${count(s.open)}</button></li>`;
 }
 const visible = projects => projects.filter(p => !app.state.hide['done-projects'] || !L.projectStatus(app.state, p).complete);
 
@@ -47,14 +47,14 @@ function placesBody() {
   const area = a => {
     if (hide[`area:${a.id}`]) return '';
     const projects = visible(state.projects.filter(p => p.area === a.id)), open = !!closed[`open:${a.id}`];
-    return `<li class="area"><div class="area-head"><button type="button" class="place" data-act="open" data-list="${esc(a.id)}">${ICON.area}<b>${esc(a.title)}</b>${count(projects.reduce((n, p) => n + openIn(p.id), openIn(a.id)))}</button>
-      ${projects.length ? `<button type="button" class="chevron" data-act="fold" data-key="open:${esc(a.id)}" aria-expanded="${open}" aria-label="${open ? 'Replier' : 'Déplier'} ${esc(a.title)}">${ICON.down}</button>` : ''}</div>
-      ${open && projects.length ? `<ul class="projects">${projects.map(projectRow).join('')}</ul>` : ''}</li>`;
+    return `<li class="area"><div class="area-head" data-k="a-${esc(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><b>${esc(a.title)}</b>${count(projects.reduce((n, p) => n + openIn(p.id), openIn(a.id)))}</button>
+      ${projects.length ? `<button type="button" class="chevron" data-act="fold" data-key="open:${esc(a.id)}" aria-expanded="${open}" aria-label="${open ? 'Replier' : 'Déplier'} ${esc(a.title)}">${ICON.down}</button>` : '<span class="chevron"></span>'}</div>
+      ${open || !projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(a.id)}">${projects.map(projectRow).join('')}</ul>` : ''}</li>`;
   };
   const loose = visible(state.projects.filter(p => !p.area));
   return `${decks ? `<div class="decks">${decks}</div>` : ''}
-    <ul class="areas">${state.areas.map(area).join('')}${loose.length ? `<li class="area"><ul class="projects">${loose.map(projectRow).join('')}</ul></li>` : ''}</ul>
-    <button type="button" class="link new-list" data-act="new-list">${ICON.plus}Nouvelle liste</button>`;
+    <ul class="areas">${state.areas.map(area).join('')}${loose.length ? `<li class="area"><ul class="projects" data-sort="project" data-area="">${loose.map(projectRow).join('')}</ul></li>` : ''}</ul>
+    <button type="button" class="link new-list" data-act="new-list" data-k="new-list">${ICON.plus}Nouvelle liste</button>`;
 }
 
 const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -63,7 +63,7 @@ function results(text) {
   const areas = state.areas.filter(a => has(a.title)), projects = state.projects.filter(p => has(p.title));
   const tasks = state.tasks.filter(t => has(t.title) || has(t.note) || t.checks?.some(c => has(c.title))).sort((a, b) => !!a.doneOn - !!b.doneOn).slice(0, 60);
   if (!areas.length && !projects.length && !tasks.length) return `<p class="hollow">Aucun résultat pour « ${esc(text)} ».</p>`;
-  return `<ul class="projects">${areas.map(a => `<li class="area-head"><button type="button" class="place" data-act="open" data-list="${esc(a.id)}">${ICON.area}<b>${esc(a.title)}</b></button></li>`).join('')}${projects.map(projectRow).join('')}</ul>
+  return `<ul class="projects">${areas.map(a => `<li class="area-head"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><b>${esc(a.title)}</b></button></li>`).join('')}${projects.map(projectRow).join('')}</ul>
     <ul class="list">${tasks.map(t => taskRow(t)).join('')}</ul>`;
 }
 
@@ -76,35 +76,42 @@ function viewList() {
   const tasks = L.tasksIn(state, id, today);
   const projects = area ? visible(state.projects.filter(p => p.area === id)) : [];
   const closed = home ? state.tasks.filter(t => t.home === id && t.doneOn).sort((a, b) => b.doneOn.localeCompare(a.doneOn)).slice(0, 100) : [];
-  const fresh = section => (edit && !edit.id && (edit.section || '') === section ? card() : '');
-  const ul = (rows, options, section = '') => { const html = fresh(section) + rows.map(t => taskRow(t, options)).join(''); return html ? `<ul class="list">${html}</ul>` : ''; };
+  // home : la liste se réordonne au doigt. fresh : la carte d'une nouvelle tâche peut s'y ouvrir.
+  const ul = (rows, options, { section = '', home = null, fresh = true } = {}) => {
+    const items = rows.map(t => taskRow(t, options));
+    if (fresh && edit && !edit.id && edit.spot === section) items.splice(rows.findIndex(t => t.id === edit.after) + 1, 0, card());
+    return items.length || home !== null ? `<ul class="list"${home !== null ? ` data-sort="task" data-home="${esc(home)}"${project ? ` data-section="${esc(section)}"` : ''}` : ''}>${items.join('')}</ul>` : '';
+  };
 
   let body = '';
   if (id === 'done') {
     const days = [...new Set(tasks.slice(0, 200).map(t => t.doneOn))];
     body = days.map(d => `<h3>${esc(L.dayLabel(d, today))}</h3><ul class="list">${tasks.filter(t => t.doneOn === d).map(t => taskRow(t, { date: false })).join('')}</ul>`).join('');
   } else if (id === 'all') {
-    const places = state.areas.flatMap(a => [a, ...state.projects.filter(p => p.area === a.id)]).concat(state.projects.filter(p => !p.area));
-    body = ul(tasks.filter(t => !t.home), { place: false }) + places.map(p => {
-      const rows = tasks.filter(t => t.home === p.id);
-      return rows.length ? `<h3><button type="button" data-act="open" data-list="${esc(p.id)}">${esc(p.title)}${ICON.next}</button></h3><ul class="list">${rows.map(t => taskRow(t, { place: false })).join('')}</ul>` : '';
-    }).join('');
+    const link = (p, tag) => `<${tag} data-k="g-${esc(p.id)}"><button type="button" data-act="open" data-list="${esc(p.id)}">${esc(p.title)}${ICON.next}</button></${tag}>`;
+    const own = p => tasks.filter(t => t.home === p.id);
+    const part = p => (own(p).length ? link(p, 'h3') + ul(own(p), { place: false }, { home: p.id, fresh: false }) : '');
+    body = ul(tasks.filter(t => !t.home), { place: false }, { home: '' }) + state.areas.map(a => {
+      const inside = state.projects.filter(p => p.area === a.id).map(part).join('');
+      return own(a).length || inside ? `<section class="group">${link(a, 'h2')}${ul(own(a), { place: false }, { home: a.id, fresh: false })}${inside}</section>` : '';
+    }).join('') + state.projects.filter(p => !p.area).map(part).join('');
   } else if (project) {
     const sections = project.sections ?? [], known = new Set(sections.map(s => s.id));
-    body = ul(tasks.filter(t => !known.has(t.section)), { place: false }) + sections.map(s => `<div class="section"><h3><span>${esc(s.title)}</span>
+    body = ul(tasks.filter(t => !known.has(t.section)), { place: false }, { home: id }) + sections.map(s => `<div class="section"><h3 data-k="s-${esc(s.id)}"><span>${esc(s.title)}</span>
         <button type="button" data-act="add-in" data-section="${esc(s.id)}" aria-label="Ajouter une tâche dans ${esc(s.title)}">${ICON.plus}</button><button type="button" data-act="edit-section" data-section="${esc(s.id)}" aria-label="Options de ${esc(s.title)}">${ICON.more}</button></h3>
-        ${ul(tasks.filter(t => t.section === s.id), { place: false }, s.id)}</div>`).join('');
-  } else body = ul(tasks, { place: !!smart, date: id !== 'today' || tasks.some(t => t.date < today) });
+        ${ul(tasks.filter(t => t.section === s.id), { place: false }, { section: s.id, home: id })}</div>`).join('');
+  } else body = ul(tasks, { place: !!smart, date: id !== 'today' || tasks.some(t => t.date < today) }, area ? { home: id } : {});
 
-  const icon = smart ? `<span class="s-icon s-${id}">${ICON[id]}</span>` : area ? `<span class="s-icon s-area">${ICON.area}</span>` : ring(project, true);
+  const icon = smart ? `<span class="s-icon s-${id}">${ICON[id]}</span>` : area ? '' : ring(project, true);
+  const empty = !tasks.length && !edit && !projects.length && !project?.sections?.length;
   const hollow = id === 'done' ? 'Rien de terminé pour le moment.' : 'Touche + pour ajouter une tâche.';
   return `<div class="bar-top"><button type="button" class="round" data-act="${parent ? 'open' : 'close-list'}"${parent ? ` data-list="${esc(parent.id)}"` : ''} aria-label="Retour à ${esc(parent?.title ?? 'Tâches')}">${ICON.prev}</button>
       ${smart ? '' : round('edit-place', area ? 'Options du domaine' : 'Options du projet', 'more')}</div>
     <h1 class="list-title">${icon}<span>${esc(smart ?? home.title)}</span></h1>
     ${home ? `<textarea id="place-note-${esc(id)}" class="place-note" data-place-note="${esc(id)}" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(home.note)}</textarea>` : ''}
-    ${projects.length ? `<ul class="projects">${projects.map(projectRow).join('')}</ul>` : ''}
-    ${body || (projects.length ? '' : `<p class="hollow">${hollow}</p>`)}
-    ${area ? `<button type="button" class="link new-list" data-act="new-project" data-area="${esc(id)}">${ICON.plus}Nouveau projet</button>` : project ? `<button type="button" class="link new-list" data-act="new-section">${ICON.plus}Nouvelle section</button>` : ''}
+    ${projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(id)}">${projects.map(projectRow).join('')}</ul>` : ''}
+    ${body}${empty ? `<p class="hollow">${hollow}</p>` : ''}
+    ${area ? `<button type="button" class="link new-list" data-act="new-project" data-area="${esc(id)}" data-k="new-list">${ICON.plus}Nouveau projet</button>` : project ? `<button type="button" class="link new-list" data-act="new-section" data-k="new-list">${ICON.plus}Nouvelle section</button>` : ''}
     ${closed.length ? fold('terminees', 'Terminées', closed.length, closed.map(t => taskRow(t, { place: false })).join('')) : ''}`;
 }
 
@@ -127,7 +134,7 @@ function card() {
   const d = edit, { today } = app, tomorrow = L.addDays(today, 1);
   const tool = (act, icon, label, on) => `<button type="button" class="tool${on ? ' on' : ''}" data-act="${act}" aria-label="${label}" aria-pressed="${!!on}">${ICON[icon]}</button>`;
   const day = (value, label) => `<button type="button" data-act="e-day" data-day="${value}" aria-pressed="${(d.date ?? '') === value}">${label}</button>`;
-  return `<li class="edit-card"><div class="edit-main"><span class="edit-box"></span><div>
+  return `<li class="edit-card" data-k="t-${esc(d.id || d.key)}"><div class="edit-main"><span class="edit-box"></span><div>
       <input id="e-title" value="${esc(d.title)}" placeholder="Nouvelle tâche" aria-label="Titre" maxlength="200" autocomplete="off" enterkeyhint="done">
       <textarea id="e-note" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(d.note)}</textarea></div></div>
     ${d.checks.length ? `<ul class="edit-checks">${d.checks.map((c, i) => `<li class="${c.done ? 'on' : ''}"><button type="button" class="dot" data-act="e-check" data-i="${i}" role="checkbox" aria-checked="${!!c.done}" aria-label="${esc(c.title || 'Étape')}"><i></i></button>
@@ -139,15 +146,20 @@ function card() {
       ${tool('e-delete', 'trash', d.id ? 'Supprimer' : 'Abandonner')}<button type="button" class="edit-ok" data-act="e-done" aria-label="Terminer la saisie">${ICON.check}</button></div></li>`;
 }
 
-export function startEdit(id = '', section = '') {
-  const { state, today, list } = app, t = state.tasks.find(x => x.id === id);
-  edit = t ? { ...t, section: t.section ?? '', checks: (t.checks ?? []).map(c => ({ ...c })), when: false }
-    : { id: '', title: '', note: '', checks: [], date: list === 'today' ? today : null, time: '', urgent: list === 'urgent', home: LISTS[list] ? '' : list, section, when: false };
-  app.render();
-  if (!t) $('#e-title')?.focus({ preventScroll: true });
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('.edit-card')?.animate([{ transform: 'scale(.97)', opacity: .4 }, { transform: 'none', opacity: 1 }], 200);
+// after : la tâche sous laquelle la nouvelle se range ; sans elle, en tête de liste.
+function blank(section = '', after = '') {
+  const { today, list } = app;
+  return { id: '', key: L.uid(), after, spot: section, title: '', note: '', checks: [], date: list === 'today' ? today : null, time: '', urgent: list === 'urgent', home: LISTS[list] ? '' : list, section, when: false };
+}
+export function openCard(id = '', section = '') {
+  const t = app.state.tasks.find(x => x.id === id);
+  edit = t ? { ...t, section: t.section ?? '', checks: (t.checks ?? []).map(c => ({ ...c })), when: false } : blank(section);
+}
+export function focusCard() {
+  if (!edit.id) $('#e-title')?.focus({ preventScroll: true });
   reveal();
 }
+export function startEdit(id, section) { openCard(id, section); app.render(); focusCard(); }
 const reveal = () => $('.edit-card')?.scrollIntoView({ block: 'nearest' });
 
 // Range le brouillon dans l'état. Une nouvelle tâche vide disparaît sans bruit.
@@ -164,24 +176,34 @@ function store() {
       if (q.date || q.times[0]) { d.date = q.date ?? d.date ?? today; d.time = q.times[0] ?? ''; understood = `Ajoutée : ${L.dayLabel(d.date, today).toLowerCase()}${d.time ? ` à ${d.time}` : ''}`; }
     }
   }
-  if (!task) { task = { id: L.uid(), title: 'Sans titre', doneOn: null }; state.tasks.push(task); }
+  if (!task) { task = { id: d.key, title: 'Sans titre', doneOn: null }; state.tasks.splice(state.tasks.findIndex(t => t.id === d.after) + 1, 0, task); }
   Object.assign(task, { title: title || task.title, note: d.note.trim(), checks, date: d.date || null, time: d.date ? d.time : '', urgent: d.urgent, home: d.home, section: d.section });
   d.id = task.id;
   return understood;
 }
-export function finishEdit() {
+// again : enchaîne sur une nouvelle tâche, juste en dessous, sans refermer le clavier.
+export function finishEdit(again = false) {
   if (!edit) return;
-  const text = store();
-  edit = null;
+  const { key, spot } = edit, text = store();
+  edit = again === true ? blank(spot, key) : null;
+  if (edit) $('#e-title').value = '';
   commit();
+  if (edit) focusCard();
   if (text) toast(text);
 }
 // L'app passe en arrière-plan : on enregistre sans fermer la carte.
 export function keepEdit() { if (edit) { store(); save(); } }
 
+export function removeTask(id) {
+  const before = snapshot(), { title } = app.state.tasks.find(t => t.id === id);
+  app.state.tasks = app.state.tasks.filter(t => t.id !== id);
+  commit();
+  toast(`« ${title} » supprimée`, undoTo(before));
+}
+
 const redraw = fn => el => { fn(el); app.render(); };
 export const EDIT_ACTIONS = {
-  'e-done': finishEdit,
+  'e-done': () => finishEdit(),
   'e-when': () => { edit.when = !edit.when; app.render(); reveal(); },
   'e-day': redraw(el => { edit.date = el.dataset.day || null; edit.dated = true; if (!edit.date) edit.time = ''; }),
   'e-urgent': redraw(() => { edit.urgent = !edit.urgent; }),
@@ -189,12 +211,9 @@ export const EDIT_ACTIONS = {
   'e-check': redraw(el => { const c = edit.checks[el.dataset.i]; c.done = !c.done; }),
   'e-check-del': redraw(el => { edit.checks.splice(Number(el.dataset.i), 1); }),
   'e-delete': () => {
-    const { id, title } = edit, before = snapshot();
+    const { id } = edit;
     edit = null;
-    if (!id) return app.render();
-    app.state.tasks = app.state.tasks.filter(t => t.id !== id);
-    commit();
-    toast(`« ${title} » supprimée`, undoTo(before));
+    if (id) removeTask(id); else app.render();
   },
   'add-in': el => startEdit('', el.dataset.section),
 };
@@ -230,6 +249,6 @@ document.addEventListener('change', e => {
 });
 document.addEventListener('keydown', e => {
   if (!edit || e.isComposing) return;
-  if (e.key === 'Escape' || (e.key === 'Enter' && e.target.id === 'e-title')) { e.preventDefault(); finishEdit(); }
+  if (e.key === 'Escape' || (e.key === 'Enter' && e.target.id === 'e-title')) { e.preventDefault(); finishEdit(e.key === 'Enter' && !edit.id && !!edit.title.trim()); }
   else if (e.key === 'Enter' && e.target.dataset.check) { e.preventDefault(); if (e.target.value.trim()) addCheck(Number(e.target.dataset.check) + 1); else e.target.blur(); }
 });

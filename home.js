@@ -1,4 +1,4 @@
-// Accueil : l'important d'abord (prochaine étape, agenda, tâches), puis eau, météo et routines.
+﻿// Accueil : l'important d'abord (prochaine étape, agenda, tâches), puis eau, météo et routines.
 import * as L from './logic.js';
 import { app, esc, ICON } from './store.js';
 import * as agenda from './agenda.js';
@@ -25,11 +25,11 @@ export function viewToday() {
       ${notice(now, total)}
       ${hide['home:agenda'] ? '' : agendaStrip(time)}
       ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
-      ${tiles.length ? `<div class="tiles n${tiles.length}">${tiles.join('')}</div>` : ''}
+      ${tiles.length ? `<div class="tiles n${tiles.length}" data-k="tiles">${tiles.join('')}</div>` : ''}
       ${hide['home:routines'] ? '' : routineStrip(all.filter(o => o.kind === 'routine'))}</div>`;
 }
 
-const title = (label, act, data, link) => `<div class="strip-head"><h2>${label}</h2><button type="button" class="link" data-act="${act}"${data}>${link}</button></div>`;
+const title = (label, act, data, link) => `<div class="strip-head" data-k="h-${act}${esc(data)}"><h2>${label}</h2><button type="button" class="link" data-act="${act}"${data}>${link}</button></div>`;
 const ml = n => `${n.toLocaleString('fr-FR')} ml`;
 
 /* ---------- Eau ---------- */
@@ -61,7 +61,6 @@ function weatherWidget() {
 
 function agendaStrip(time) {
   const { today } = app;
-  if (!agenda.list().length) return '';
   const card = e => {
     const start = e.first === today ? e.time : '', end = e.last === today && !(e.end === '00:00' && e.time > e.end) ? e.end : '';
     const over = !e.allDay && e.last === today && (end || (e.end ? '' : e.time) || '24') < time;
@@ -70,28 +69,40 @@ function agendaStrip(time) {
     const tag = over ? 'Terminé' : e.allDay ? '' : wait > 0 ? (wait <= 90 ? `Dans ${wait} min` : '') : 'En cours';
     return { over, html: `<button type="button" class="ev${over ? ' over' : ''}" style="--c:${e.color}" data-act="day" data-day="${today}"><small>${when}</small><b>${esc(e.title)}</b><span>${tag || esc(e.place)}</span></button>` };
   };
+  if (!agenda.eventsOn(today).length) return '';
   const cards = agenda.eventsOn(today).map(card).sort((a, b) => a.over - b.over);
-  return `<section>${title('Agenda', 'tab', ' data-tab="calendar"', 'Calendrier')}${cards.length ? `<div class="strip" data-scroll="agenda">${cards.map(c => c.html).join('')}</div>` : "<p class=\"empty\">Rien à l'agenda aujourd'hui.</p>"}</section>`;
+  return `<section>${title('Agenda', 'tab', ' data-tab="calendar"', 'Calendrier')}<div class="strip" data-scroll="agenda" data-k="agenda">${cards.map(c => c.html).join('')}</div></section>`;
 }
 
-/* ---------- Routines : une pastille par horaire, on touche pour cocher ---------- */
+/* ---------- Routines : une ligne chacune, le rond se remplit au fil des prises ---------- */
+
+const tone = time => (!time ? 'day' : time < '11:00' ? 'morning' : time < '17:00' ? 'day' : 'evening');
 
 function routineStrip(list) {
   if (!list.length) return '';
-  const { today } = app, first = list.find(o => !o.done && !o.skipped);
-  const tone = o => (!o.time ? 'day' : o.time < '11:00' ? 'morning' : o.time < '17:00' ? 'day' : 'evening');
-  return `<section>${title(`Routines <span>${list.filter(o => o.done).length} sur ${list.filter(o => !o.skipped).length}</span>`, 'routines', '', 'Gérer')}
-    <div class="strip bubbles" data-scroll="routines">${list.map(o => `<button type="button" class="bubble ${tone(o)}${o.done ? ' on' : ''}${o.skipped ? ' skipped' : ''}"${o === first ? ' data-first' : ''} role="checkbox" aria-checked="${o.done}"
-      data-act="toggle" data-kind="routine" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${today}" aria-label="${esc(o.title)}${o.time ? `, ${o.time}` : ''}${o.skipped ? ', passée' : ''}"><i>${o.done ? ICON.check : o.skipped ? 'Passée' : o.time || 'Libre'}</i><span>${esc(o.title)}</span></button>`).join('')}</div></section>`;
+  const { state, today } = app, groups = [...new Set(list.map(o => o.id))].map(id => list.filter(o => o.id === id));
+  const data = o => `data-act="toggle" data-kind="routine" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${today}" role="checkbox"`;
+  const line = slots => {
+    const o = slots[0], due = slots.filter(s => !s.skipped), done = due.filter(s => s.done).length, all = due.length > 0 && done === due.length;
+    const next = due.find(s => !s.done) ?? slots.at(-1), n = L.streak(state, state.routines.find(r => r.id === o.id), today);
+    const under = slots.length > 1 ? '' : `<small>${o.skipped ? "Pas aujourd'hui" : o.time || 'Dans la journée'}</small>`;
+    return `<li class="row habit ${tone(o.time)}${all || !due.length ? ' done' : ''}" data-k="r-${esc(o.id)}" data-id="${esc(o.id)}" data-right="${due.some(s => !s.done) ? 'toggle' : 'reopen'}" data-left="skip"><div class="row-in">
+      <button type="button" class="ring${all ? ' full' : ''}" ${data(next)} aria-checked="${all}" aria-label="${esc(o.title)}, ${done} sur ${due.length}"><i data-fill="r-${esc(o.id)}" style="--p:${due.length ? Math.round(done / due.length * 100) : 0}%">${ICON.check}</i></button>
+      <div class="habit-text"><button type="button" class="row-text" data-act="edit" data-kind="routine" data-id="${esc(o.id)}"><b>${esc(o.title)}</b>${under}</button>
+      ${slots.length > 1 ? `<div class="slots">${slots.map(s => `<button type="button" class="slot-pill ${tone(s.time)}${s.done ? ' on' : ''}${s.skipped ? ' skipped' : ''}" ${data(s)} aria-checked="${s.done}" aria-label="${esc(o.title)}, ${s.time || 'dans la journée'}${s.skipped ? ', passée' : ''}">${s.done ? ICON.check : ''}${s.time || 'Libre'}</button>`).join('')}</div>` : ''}</div>
+      ${n > 1 ? `<span class="run"><b>${n}</b> jours de suite</span>` : ''}</div></li>`;
+  };
+  return `<section>${title(`Routines <span>${list.filter(o => o.done).length} sur ${list.filter(o => !o.skipped).length}</span>`, 'routines', '', 'Gérer')}<ul class="list">${groups.map(line).join('')}</ul></section>`;
 }
 
 /* ---------- Tâches ---------- */
 
 function taskList(list) {
+  if (!list.length) return '';
   const line = o => row(o, { aside: o.lateFrom && !o.done ? '<em>En retard</em>' : o.time });
   const open = list.filter(o => !o.done), closed = list.filter(o => o.done);
   return `<section>${title('Tâches', 'tab', ' data-tab="tasks"', 'Tout voir')}<ul class="list">${open.map(line).join('')}</ul>
-    <form class="quick"><span></span><input id="quick" name="quick" placeholder="Ajouter pour aujourd'hui" aria-label="Ajouter une tâche pour aujourd'hui" maxlength="200" autocomplete="off" enterkeyhint="done"></form>
+    <form class="quick" data-k="quick"><span></span><input id="quick" name="quick" placeholder="Ajouter pour aujourd'hui" aria-label="Ajouter une tâche pour aujourd'hui" maxlength="200" autocomplete="off" enterkeyhint="done"></form>
     ${closed.length ? fold('fait', 'Terminées', closed.length, closed.map(line).join('')) : ''}</section>`;
 }
 

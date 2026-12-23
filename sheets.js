@@ -5,6 +5,7 @@ import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } f
 import * as W from './weather.js';
 import { eventRow } from './parts.js';
 import { homeOptions } from './tasks.js';
+import { calm, EASE } from './motion.js';
 import { agendaStatus, displayToggles, stepper } from './settings.js';
 
 const sheet = $('#sheet');
@@ -19,11 +20,30 @@ function openSheet(html, redraw = null) {
   if (!sheet.open) sheet.showModal(); else sheet.append(toastEl);
   sheet.scrollTop = scroll;
 }
-export const closeSheet = () => sheet.close();
+// Fermer en douceur : la feuille redescend. from : où le doigt l'a laissée.
+function dismiss(from = 0) {
+  if (calm.matches || matchMedia('(min-width: 900px)').matches) return sheet.close();
+  sheet.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(100%)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
+  setTimeout(() => { sheet.getAnimations().forEach(a => a.cancel()); sheet.style.transform = ''; sheet.close(); }, 190);
+}
+// Tirer l'en-tête vers le bas referme la feuille.
+let pull = null;
+sheet.addEventListener('pointerdown', e => { pull = e.isPrimary && e.target.closest('.sheet-head') && !e.target.closest('button') && !$('#welcome') ? { y: e.clientY, at: e.timeStamp, dy: 0 } : null; if (pull) sheet.setPointerCapture(e.pointerId); });
+sheet.addEventListener('pointermove', e => { if (pull) { pull.dy = Math.max(0, e.clientY - pull.y); sheet.style.transform = `translateY(${pull.dy}px)`; } });
+const letGo = e => {
+  if (!pull) return;
+  const { dy, at } = pull;
+  pull = null;
+  if (e.type === 'pointerup' && (dy > 110 || (dy > 30 && dy / (e.timeStamp - at) > .5))) return dismiss(dy);
+  sheet.style.transform = '';
+  if (dy && !calm.matches) sheet.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 220, easing: EASE });
+};
+sheet.addEventListener('pointerup', letGo);
+sheet.addEventListener('pointercancel', letGo);
 export const refreshSheet = () => { if (sheet.open && live) live(); };
 sheet.addEventListener('close', () => { live = null; document.body.append($('#toast')); });
 sheet.addEventListener('cancel', e => { if ($('#welcome')) e.preventDefault(); });
-sheet.addEventListener('click', e => { if (e.target === sheet && !$('#welcome')) sheet.close(); });
+sheet.addEventListener('click', e => { const r = sheet.getBoundingClientRect(); if (e.target === sheet && !$('#welcome') && (e.clientY < r.top || e.clientX < r.left || e.clientX > r.right || e.clientY > r.bottom)) dismiss(); });
 
 const sheetHead = title => `<div class="sheet-head"><h2 id="sheet-title">${title}</h2><button type="button" class="round" data-act="close" aria-label="Fermer">${ICON.close}</button></div>`;
 const press = (on, act, label, data = '') => `<button type="button" data-act="${act}" aria-pressed="${on}"${data}>${label}</button>`;
@@ -152,12 +172,13 @@ function removeDraft() {
 
 /* ---------- Reporter, passer ---------- */
 
-export function tomorrow(id) {
+export function moveTo(id, day) {
   const before = snapshot(), task = app.state.tasks.find(t => t.id === id);
-  task.date = L.addDays(app.today, 1);
+  task.date = day;
   commit();
-  toast(`« ${task.title} » reportée à demain`, undoTo(before));
+  toast(`« ${task.title} » : ${L.dayLabel(day, app.today).toLowerCase()}`, undoTo(before));
 }
+const tomorrow = id => moveTo(id, L.addDays(app.today, 1));
 export function skipKeys(id, keys) {
   const before = snapshot();
   for (const key of keys) L.skip(app.state, key, app.today);
@@ -410,7 +431,7 @@ async function restore(file) {
 const change = fn => el => { draft.touched = true; fn(el); renderEditor(); };
 
 export const SHEET_ACTIONS = {
-  close: closeSheet,
+  close: () => dismiss(),
   day: el => openDay(el.dataset.day),
   display: openDisplay, calendars: openCalendars,
   water: openWater, weather: openWeather, city: () => { cities = []; openCity(); }, locate,

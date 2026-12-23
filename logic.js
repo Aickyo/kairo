@@ -222,7 +222,16 @@ export function tasksIn(state, list, today) {
   }[list] ?? (t => t.home === list);
   if (list === 'done') return state.tasks.filter(t => t.doneOn).sort((a, b) => b.doneOn.localeCompare(a.doneOn));
   const rank = t => `${t.date ?? '9999'}${t.time || '99'}`;
-  return state.tasks.filter(t => !t.doneOn && test(t)).sort((a, b) => rank(a).localeCompare(rank(b)));
+  const open = state.tasks.filter(t => !t.doneOn && test(t));
+  // « Toutes » et les listes gardent l'ordre choisi à la main ; les autres suivent la date.
+  return list === 'all' || !SMART.includes(list) ? open : open.sort((a, b) => rank(a).localeCompare(rank(b)));
+}
+
+// Range les éléments cités dans l'ordre donné, sans déplacer les autres.
+export function arrange(list, ids) {
+  const byId = new Map(list.map(x => [x.id, x])), order = ids.filter(id => byId.has(id)), moved = new Set(order);
+  let i = 0;
+  return list.map(x => (moved.has(x.id) ? byId.get(order[i++]) : x));
 }
 
 // Avancement d'un projet. Il est complet quand il ne reste rien, et se rouvre dès qu'on y ajoute une tâche.

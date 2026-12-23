@@ -7,17 +7,15 @@ function checkbox(o, day) {
     role="checkbox" aria-checked="${o.done}" aria-label="${esc(o.title)}${o.time ? `, ${o.time}` : ''}"><span>${ICON.check}</span></button>`;
 }
 
-// Glisser vers la gauche : une tâche passe à demain, une routine est passée pour aujourd'hui.
-function swipeOf(o) {
-  if (o.done || o.skipped) return null;
-  if (o.kind === 'routine') return ['skip', "Pas aujourd'hui"];
-  return !o.date || o.date <= app.today ? ['tomorrow', 'Demain'] : null;
+// Glisser à droite coche ; à gauche, un peu puis beaucoup : reporter puis supprimer.
+function swipes(o) {
+  if (o.done) return ['reopen', 'delete'];
+  return ['toggle', !o.date || o.date <= app.today ? 'tomorrow delete' : 'today delete'];
 }
 
 export function row(o, { sub = '', aside = o.time } = {}) {
-  const swipe = swipeOf(o), plainRow = app.state.hide.details;
-  return `<li class="row${o.done || o.skipped ? ' done' : ''}"${swipe ? ` data-swipe="${swipe[0]}" data-id="${esc(o.id)}" data-key="${esc(o.key)}"` : ''}>
-    ${swipe ? `<span class="swipe" aria-hidden="true">${swipe[1]}</span>` : ''}
+  const [right, left] = swipes(o), plainRow = app.state.hide.details;
+  return `<li class="row${o.done || o.skipped ? ' done' : ''}" data-k="t-${esc(o.id)}" data-id="${esc(o.id)}" data-right="${right}" data-left="${left}">
     <div class="row-in">${checkbox(o, app.today)}
     <button type="button" class="row-body" data-act="edit" data-kind="${o.kind}" data-id="${esc(o.id)}">
       <span class="row-text"><b>${o.urgent ? '<i class="bang" aria-label="Urgent">!</i>' : ''}<span class="t">${esc(o.title)}</span>${o.note && o.kind === 'task' && !plainRow ? `<span class="has-note" aria-label="Avec description">${ICON.note}</span>` : ''}${o.checks?.length && !plainRow ? `<span class="has-note">${ICON.steps}<small>${o.checks.filter(c => c.done).length}/${o.checks.length}</small></span>` : ''}</b>${sub && !plainRow ? `<small>${sub}</small>` : ''}</span>

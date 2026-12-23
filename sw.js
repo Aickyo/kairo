@@ -1,6 +1,6 @@
 // Réseau d'abord (les mises à jour arrivent seules), copie locale si le réseau manque ou traîne.
-const CACHE = 'kairo-6';
-const FILES = ['./', 'style.css', 'app.js', 'store.js', 'home.js', 'tasks.js', 'views.js', 'parts.js', 'settings.js', 'weather.js', 'sheets.js', 'logic.js', 'ics.js', 'agenda.js', 'hero.js', 'manifest.webmanifest',
+const CACHE = 'kairo-7';
+const FILES = ['./', 'style.css', 'app.js', 'store.js', 'home.js', 'tasks.js', 'gestures.js', 'motion.js', 'views.js', 'parts.js', 'settings.js', 'weather.js', 'sheets.js', 'logic.js', 'ics.js', 'agenda.js', 'hero.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
