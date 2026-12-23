@@ -1,114 +1,36 @@
-// Les quatre écrans, en HTML. Aucune modification de l'état ici.
+// Calendrier, Tâches et Routines, en HTML. Aucune modification de l'état ici.
 import * as L from './logic.js';
 import { app, esc, plural, ICON, LISTS } from './store.js';
 import * as agenda from './agenda.js';
-
-/* ---------- Morceaux communs ---------- */
-
-function checkbox(o, day) {
-  return `<button type="button" class="check ${o.kind}${o.done ? ' on' : ''}${o.skipped ? ' skipped' : ''}" data-act="toggle" data-kind="${o.kind}" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${day}"
-    role="checkbox" aria-checked="${o.done}" aria-label="${esc(o.title)}${o.time ? `, ${o.time}` : ''}"><span>${ICON.check}</span></button>`;
-}
-
-// Glisser vers la gauche : une tâche passe à demain, une routine est passée pour aujourd'hui.
-function swipeOf(o) {
-  if (o.done || o.skipped) return null;
-  if (o.kind === 'routine') return ['skip', "Pas aujourd'hui"];
-  return !o.date || o.date <= app.today ? ['tomorrow', 'Demain'] : null;
-}
-
-function row(o, { sub = '', aside = o.time } = {}) {
-  const swipe = swipeOf(o);
-  return `<li class="row${o.done || o.skipped ? ' done' : ''}"${swipe ? ` data-swipe="${swipe[0]}" data-id="${esc(o.id)}" data-key="${esc(o.key)}"` : ''}>
-    ${swipe ? `<span class="swipe" aria-hidden="true">${swipe[1]}</span>` : ''}
-    <div class="row-in">${checkbox(o, app.today)}
-    <button type="button" class="row-body" data-act="edit" data-kind="${o.kind}" data-id="${esc(o.id)}">
-      <span class="row-text"><b>${o.urgent ? '<i class="bang" aria-label="Urgent">!</i>' : ''}${esc(o.title)}${o.note && o.kind === 'task' ? `<span class="has-note" aria-label="Avec description">${ICON.note}</span>` : ''}</b>${sub ? `<small>${sub}</small>` : ''}</span>
-      ${aside ? `<time>${aside}</time>` : ''}
-    </button></div></li>`;
-}
-
-export const eventRow = e => `<li class="row event"><div class="row-in"><i class="bar" style="background:${e.color}"></i><div class="row-body"><span class="row-text"><b>${esc(e.title)}</b>
-  ${e.place ? `<small>${esc(e.place)}</small>` : ''}</span><time>${e.allDay ? 'Journée' : e.end ? `${e.time} – ${e.end}` : e.time}</time></div></div></li>`;
-
-const head = (kicker, title, action = '') => `<header class="head"><div>${kicker ? `<p>${kicker}</p>` : ''}<h1>${title}</h1></div>${action}</header>`;
-const round = (act, label, icon, data = '') => `<button type="button" class="round" data-act="${act}" aria-label="${label}"${data}>${ICON[icon]}</button>`;
-const fold = (keep, label, count, html) => `<details data-keep="${keep}"><summary>${label} <span>${count}</span></summary><ul>${html}</ul></details>`;
-
-/* ---------- Accueil ---------- */
-
-export function viewToday() {
-  const { state, today } = app;
-  const now = new Date(), time = L.nowTime(now);
-  const all = L.occurrences(state, today, today);
-  const { done, total } = L.progress(state, today, today);
-  const next = L.nextStep(all, time);
-  const hello = now.getHours() >= 18 || now.getHours() < 5 ? 'Bonsoir' : 'Bonjour';
-  const date = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-
-  const step = next
-    ? `<div class="glass"><button type="button" class="glass-text" data-act="edit" data-kind="${next.kind}" data-id="${esc(next.id)}"><span class="spectrum">${next.lateFrom ? 'En retard' : next.time || "Aujourd'hui"}</span><b>${esc(next.title)}</b></button>
-        <button type="button" class="go" data-act="toggle" data-kind="${next.kind}" data-id="${esc(next.id)}" data-key="${esc(next.key)}" data-day="${today}" aria-label="C'est fait : ${esc(next.title)}">${ICON.check}</button></div>`
-    : `<div class="glass"><div class="glass-text"><span class="spectrum">${total ? 'Tout est coché' : 'Rien de prévu'}</span><b>${total ? 'Journée bouclée' : 'Ta journée est libre'}</b></div></div>`;
-
-  // Une seule liste, dans l'ordre de la journée. La prochaine étape est déjà dans la carte du haut.
-  const over = e => !e.allDay && (e.end || e.time) < time;
-  const events = agenda.eventsOn(today).map(e => ({ at: e.allDay ? '' : e.time, closed: over(e), html: eventRow(e) }));
-  const items = all.filter(o => o !== next).map(o => ({
-    at: o.lateFrom ? '' : o.time || '99', closed: o.done || o.skipped,
-    html: row(o, { aside: o.skipped ? 'Passée' : o.lateFrom && !o.done ? '<em>En retard</em>' : o.time }),
-  }));
-  const rows = [...events, ...items].sort((a, b) => a.at.localeCompare(b.at));
-  const open = rows.filter(r => !r.closed), closed = rows.filter(r => r.closed);
-
-  return `<div class="narrow">${head(date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`, round('settings', 'Réglages', 'settings'))}
-      <section class="hero" aria-label="Journée : ${done} sur ${total}"><strong class="score">${done}<span>/${total}</span></strong>${step}</section>
-      ${notice(now, total)}
-      ${open.length ? `<ul class="list day-list">${open.map(r => r.html).join('')}</ul>` : ''}
-      ${closed.length ? fold('fait', 'Terminé', closed.length, closed.map(r => r.html).join('')) : ''}</div>`;
-}
-
-// Une seule proposition à la fois : le bilan du soir, puis celui de la semaine, puis un horaire à décaler.
-function notice(now, total) {
-  const { state, today } = app, end = L.weekEnd(today);
-  const link = (act, label) => `<button type="button" class="notice" data-act="${act}"><b>${label}</b>${ICON.next}</button>`;
-  if (now.getHours() >= 18 && state.reviews.day !== today && total) return link('review-day', 'Faire le bilan du soir');
-  if ([0, 1].includes(L.weekday(today)) && state.reviews.week !== end && L.weekReview(state, end).total) return link('review-week', 'Voir le bilan de la semaine');
-  const s = L.suggestion(state, today);
-  return s ? `<div class="notice"><b>Décaler « ${esc(s.title)} » à ${s.to} ?</b><button type="button" class="round" data-act="dismiss" aria-label="Non merci">${ICON.close}</button>
-    <button type="button" class="round white" data-act="accept" aria-label="Décaler de ${s.from} à ${s.to}">${ICON.check}</button></div>` : '';
-}
+import { monthWeeks } from './ics.js';
+import { row, head, round, fold } from './parts.js';
 
 /* ---------- Calendrier : uniquement les agendas externes ---------- */
 
 export function viewCalendar() {
-  const { today, selected, month } = app;
+  const { today, month } = app;
   const calendars = agenda.list();
-  const first = `${month}-01`;
-  const lead = (L.weekday(first) + 6) % 7;
-  const count = new Date(Number(month.slice(0, 4)), Number(month.slice(5)), 0).getDate();
-  const title = L.toDate(first).toLocaleDateString('fr-FR', { month: 'long' });
-  const cells = Array.from({ length: count }, (_, i) => {
-    const day = L.addDays(first, i), booked = agenda.eventsOn(day);
-    const colors = [...new Set(booked.map(e => e.color))].slice(0, 4);
-    const label = `${L.toDate(day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${booked.length ? `, ${plural(booked.length, 'événement')}` : ''}`;
-    return `<button type="button" class="day${day === today ? ' now' : ''}${day === selected ? ' sel' : ''}" data-act="day" data-day="${day}" aria-label="${label}" aria-pressed="${day === selected}">
-      <span>${i + 1}</span><i class="marks">${colors.map(c => `<u style="background:${c}"></u>`).join('')}</i></button>`;
-  }).join('');
-  const booked = agenda.eventsOn(selected);
-  const away = month !== today.slice(0, 7) || selected !== today;
+  const title = L.toDate(`${month}-01`).toLocaleDateString('fr-FR', { month: 'long' });
+  const year = month.slice(0, 4) === today.slice(0, 4) ? '' : ` ${month.slice(0, 4)}`;
+  const weeks = monthWeeks(month, agenda.eventsOn).map(({ days, bars, more }) => `<div class="cal-week">
+      ${days.map((day, i) => {
+        const n = agenda.eventsOn(day).length;
+        return `<button type="button" class="cal-day${day === today ? ' now' : ''}${day.slice(0, 7) !== month ? ' out' : ''}" style="grid-column:${i + 1}" data-act="day" data-day="${day}"
+          aria-label="${L.toDate(day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })}${n ? `, ${plural(n, 'événement')}` : ''}"><span>${Number(day.slice(8))}</span></button>`;
+      }).join('')}
+      ${bars.map(b => `<i class="cal-bar${b.e.last < today ? ' past' : ''}${b.before ? ' before' : ''}${b.after ? ' after' : ''}" style="--c:${b.e.color};grid-area:${b.lane + 2} / ${b.start + 1} / auto / span ${b.span}">${esc(b.e.title)}</i>`).join('')}
+      ${days.map((day, i) => (more[day] ? `<i class="cal-more" style="grid-area:5 / ${i + 1}">+${more[day]}</i>` : '')).join('')}</div>`).join('');
 
-  return `${head(month.slice(0, 4), title.charAt(0).toUpperCase() + title.slice(1), `<div class="head-actions">
-      ${round('month', 'Mois précédent', 'prev', ' data-step="-1"')}${round('month', 'Mois suivant', 'next', ' data-step="1"')}</div>`)}
-    <div class="split"><section class="month"><div class="weekdays" aria-hidden="true">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(d => `<span>${d}</span>`).join('')}</div>
-        <div class="days">${lead ? `<span style="grid-column:span ${lead}"></span>` : ''}${cells}</div>
-        ${calendars.length ? `<div class="calendars">${calendars.map(c => `<button type="button" data-act="cal-toggle" data-id="${esc(c.id)}" aria-pressed="${!c.hidden}"><u style="--c:${c.color}"></u>${esc(c.name)}</button>`).join('')}
-          <button type="button" class="more" data-act="agenda" aria-label="Gérer les agendas">${ICON.plus}</button></div>` : ''}</section>
-      ${calendars.length || agenda.agendaKey() ? `<section><div class="card-head"><h2>${L.dayLabel(selected, today)}</h2>${away ? '<button type="button" class="link" data-act="now">Aujourd\'hui</button>' : ''}</div>
-        ${agenda.status.error ? `<p class="warn">${esc(agenda.status.error)}</p>` : ''}
-        ${booked.length ? `<ul class="list">${booked.map(eventRow).join('')}</ul>` : '<p class="empty">Aucun événement.</p>'}</section>`
-      : `<section class="card"><h2>Connecte ton agenda Proton</h2><p class="empty">Tes événements s'afficheront ici. Tu peux en ajouter plusieurs.</p>
-        <button type="button" class="pill" data-act="agenda">Ajouter un agenda<i>${ICON.plus}</i></button></section>`}</div>`;
+  return `<div class="cal">
+    <header class="cal-head"><h1>${title}${year}</h1><div class="head-actions">
+      <button type="button" class="round" data-act="now" aria-label="Revenir à aujourd'hui"><b class="cal-now">${Number(today.slice(8))}</b></button>
+      ${round('month', 'Mois précédent', 'prev', ' data-step="-1"')}${round('month', 'Mois suivant', 'next', ' data-step="1"')}</div></header>
+    ${agenda.status.error ? `<p class="warn cal-note">${esc(agenda.status.error)}</p>` : ''}
+    <div class="cal-names" aria-hidden="true">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => `<span${month === today.slice(0, 7) && (L.weekday(today) + 6) % 7 === i ? ' class="now"' : ''}>${d}</span>`).join('')}</div>
+    <div class="cal-grid">${weeks}</div>
+    ${calendars.length ? `<div class="calendars">${calendars.map(c => `<button type="button" data-act="cal-toggle" data-id="${esc(c.id)}" aria-pressed="${!c.hidden}"><u style="--c:${c.color}"></u>${esc(c.name)}</button>`).join('')}
+        ${round('agenda', 'Gérer les agendas et leurs couleurs', 'settings')}</div>`
+    : `<button type="button" class="pill cal-add" data-act="agenda">Ajouter un agenda Proton<i>${ICON.plus}</i></button>`}</div>`;
 }
 
 /* ---------- Tâches ---------- */
@@ -119,28 +41,38 @@ function taskRow(t, { date = true, place = true } = {}) {
   return row({ ...t, kind: 'task', key: t.id, done: !!t.doneOn }, { sub: [when, place ? esc(L.homeLabel(app.state, t.home)) : ''].filter(Boolean).join(' · ') });
 }
 
+const count = n => (app.state.hide.counts ? '' : `<span class="n">${n || ''}</span>`);
 const openIn = id => L.tasksIn(app.state, id, app.today).length;
 
-function projectRow(p) {
-  const done = app.state.tasks.filter(t => t.home === p.id && t.doneOn).length, open = openIn(p.id);
-  const part = done + open ? Math.round(done / (done + open) * 100) : 0;
-  return `<li><button type="button" class="place" data-act="open" data-list="${esc(p.id)}"><i class="pie" style="--p:${part}%"></i><b>${esc(p.title)}</b><span>${open || ''}</span></button></li>`;
+export function ring(p, big = false) {
+  const s = L.projectStatus(app.state, p);
+  return `<button type="button" class="ring${s.complete ? ' full' : ''}${big ? ' big' : ''}" data-act="ring" data-id="${esc(p.id)}" role="checkbox" aria-checked="${s.complete}" aria-label="Projet ${esc(p.title)}, ${s.part} % terminé"><i data-fill="${esc(p.id)}" style="--p:${s.complete ? 100 : s.part}%">${ICON.check}</i></button>`;
 }
+function projectRow(p) {
+  const s = L.projectStatus(app.state, p);
+  return `<li class="project${s.complete ? ' complete' : ''}">${ring(p)}<button type="button" class="place" data-act="open" data-list="${esc(p.id)}"><b>${esc(p.title)}</b>${count(s.open)}</button></li>`;
+}
+const visible = projects => projects.filter(p => !app.state.hide['done-projects'] || !L.projectStatus(app.state, p).complete);
 
 export function viewTasks() {
   return `<div class="narrow">${app.list ? viewList() : viewPlaces()}</div>`;
 }
 
 function viewPlaces() {
-  const { state } = app;
-  const smart = id => `<li><button type="button" class="place" data-act="open" data-list="${id}"><span class="s-icon s-${id}">${ICON[id]}</span><b>${LISTS[id]}</b><span>${openIn(id) || ''}</span></button></li>`;
-  const area = a => `<section class="area"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}">${ICON.area}<b>${esc(a.title)}</b><span>${openIn(a.id) || ''}</span></button>
-    <ul>${state.projects.filter(p => p.area === a.id).map(projectRow).join('')}</ul></section>`;
-  const loose = state.projects.filter(p => !p.area);
-  return `${head('', 'Tâches')}
-    <ul class="smart">${smart('inbox')}</ul>
-    <ul class="smart">${['today', 'planned', 'urgent', 'someday', 'done'].map(smart).join('')}</ul>
-    ${loose.length ? `<section class="area"><ul>${loose.map(projectRow).join('')}</ul></section>` : ''}
+  const { state } = app, { hide, closed } = state;
+  const smart = id => (hide[`list:${id}`] ? '' : `<li><button type="button" class="place" data-act="open" data-list="${id}"><span class="s-icon s-${id}">${ICON[id]}</span><b>${LISTS[id]}</b>${count(openIn(id))}</button></li>`);
+  const area = a => {
+    if (hide[`area:${a.id}`]) return '';
+    const projects = visible(state.projects.filter(p => p.area === a.id)), shut = closed[`area:${a.id}`];
+    const waiting = shut ? projects.reduce((n, p) => n + openIn(p.id), openIn(a.id)) : openIn(a.id);
+    return `<section class="area"><div class="area-head"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}">${ICON.area}<b>${esc(a.title)}</b>${count(waiting)}</button>
+      ${projects.length ? `<button type="button" class="chevron" data-act="fold" data-key="area:${esc(a.id)}" aria-expanded="${!shut}" aria-label="${shut ? 'Déplier' : 'Replier'} ${esc(a.title)}">${ICON.down}</button>` : ''}</div>
+      ${shut ? '' : `<ul class="projects">${projects.map(projectRow).join('')}</ul>`}</section>`;
+  };
+  const loose = visible(state.projects.filter(p => !p.area));
+  return `${head('', 'Tâches', round('display', "Choisir ce qui s'affiche", 'eye'))}
+    <ul class="smart">${['inbox', 'today', 'planned', 'urgent', 'someday', 'done'].map(smart).join('')}</ul>
+    ${loose.length ? `<section class="area"><ul class="projects">${loose.map(projectRow).join('')}</ul></section>` : ''}
     ${state.areas.map(area).join('')}
     <button type="button" class="link new-list" data-act="new-list">${ICON.plus}Nouvelle liste</button>`;
 }
@@ -150,7 +82,7 @@ function viewList() {
   const smart = LISTS[id], project = state.projects.find(p => p.id === id);
   const isArea = !smart && !project, parent = project?.area ? state.areas.find(a => a.id === project.area) : null;
   const tasks = L.tasksIn(state, id, today);
-  const projects = isArea ? state.projects.filter(p => p.area === id) : [];
+  const projects = isArea ? visible(state.projects.filter(p => p.area === id)) : [];
   const closed = smart ? [] : state.tasks.filter(t => t.home === id && t.doneOn).sort((a, b) => b.doneOn.localeCompare(a.doneOn)).slice(0, 50);
   const ul = (rows, options) => `<ul class="list">${rows.map(t => taskRow(t, options)).join('')}</ul>`;
   const byDay = (rows, keyOf, options) => {
@@ -161,15 +93,16 @@ function viewList() {
   const body = id === 'planned' ? byDay(tasks, t => (t.date < today ? '' : t.date), { date: false })
     : id === 'done' ? byDay(tasks.slice(0, 100), t => t.doneOn, { date: false })
       : tasks.length ? ul(tasks, { place: !!smart, date: id !== 'today' || tasks.some(t => t.date < today) }) : '';
-  const icon = smart ? `<span class="s-icon s-${id}">${ICON[id]}</span>` : isArea ? `<span class="s-icon s-area">${ICON.area}</span>` : '';
-  const empty = { done: 'Rien de terminé pour le moment.', urgent: "Rien d'urgent. Tant mieux.", today: "Aucune tâche pour aujourd'hui.", inbox: 'Tout est rangé.' }[id] ?? 'Touche + pour ajouter une tâche.';
+  const icon = smart ? `<span class="s-icon s-${id}">${ICON[id]}</span>` : isArea ? `<span class="s-icon s-area">${ICON.area}</span>` : ring(project, true);
+  const empty = { done: 'Rien de terminé pour le moment.', planned: 'Aucune tâche datée.' }[id];
 
   return `<div class="bar-top"><button type="button" class="round" data-act="${parent ? 'open' : 'close-list'}"${parent ? ` data-list="${esc(parent.id)}"` : ''} aria-label="Retour à ${esc(parent?.title ?? 'Tâches')}">${ICON.prev}</button>
       ${smart ? '' : round('edit-place', isArea ? 'Options du domaine' : 'Options du projet', 'more')}</div>
     <h1 class="list-title">${icon}<span>${esc(smart ?? L.homeLabel(state, id))}</span></h1>
     ${projects.length ? `<ul class="projects">${projects.map(projectRow).join('')}</ul>` : ''}
-    ${body || (projects.length ? '' : `<p class="empty">${empty}</p>`)}
-    ${isArea && !projects.length ? `<button type="button" class="link new-list" data-act="new-project" data-area="${esc(id)}">${ICON.plus}Nouveau projet</button>` : ''}
+    ${body || (empty ? `<p class="empty">${empty}</p>` : '')}
+    ${id === 'done' || id === 'planned' ? '' : `<form class="quick"><span></span><input id="quick" name="quick" placeholder="Nouvelle tâche" aria-label="Nouvelle tâche" maxlength="200" autocomplete="off" enterkeyhint="done"></form>`}
+    ${isArea ? `<button type="button" class="link new-list" data-act="new-project" data-area="${esc(id)}">${ICON.plus}Nouveau projet</button>` : ''}
     ${closed.length ? fold('terminees', 'Terminées', closed.length, closed.map(t => taskRow(t, { place: false })).join('')) : ''}`;
 }
 

@@ -1,8 +1,10 @@
-// Les feuilles qui montent du bas : ajout, domaines et projets, bilans, réglages.
+// Les feuilles qui montent du bas : ajout, domaines et projets, bilans, météo, eau, agendas.
 import * as L from './logic.js';
 import * as agenda from './agenda.js';
 import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, LISTS } from './store.js';
-import { eventRow } from './views.js';
+import * as W from './weather.js';
+import { eventRow } from './parts.js';
+import { agendaStatus, displayToggles, stepper } from './settings.js';
 
 const sheet = $('#sheet');
 let draft = null, place = null, live = null; // live : feuille à redessiner quand l'état change
@@ -181,7 +183,7 @@ function openPlace(values) {
     <input id="p-title" class="big" name="title" value="${esc(place.title)}" placeholder="${isArea ? 'Voyages & loisirs' : 'À acheter'}" aria-label="Nom" maxlength="200" autocomplete="off">
     ${isArea ? '' : `<label class="field"><span class="label">Domaine</span><select name="area"><option value="">Aucun</option>${app.state.areas.map(a => `<option value="${esc(a.id)}"${a.id === place.area ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select></label>`}
     <button class="pill full">Enregistrer<i>${ICON.check}</i></button>
-    ${place.id ? `<div class="chips">${isArea ? `<button type="button" data-act="new-project" data-area="${esc(place.id)}">Nouveau projet</button>` : ''}<button type="button" class="danger" data-act="delete-place">Supprimer le ${name}</button></div><p class="hint">Ses tâches ne sont pas perdues : elles passent dans la boîte de réception.</p>` : ''}</form>`);
+    ${place.id ? `<div class="chips">${isArea ? `<button type="button" data-act="new-project" data-area="${esc(place.id)}">Nouveau projet</button><button type="button" data-act="hide-area">Masquer</button>` : ''}<button type="button" class="danger" data-act="delete-place">Supprimer le ${name}</button></div><p class="hint">Ses tâches ne sont pas perdues : elles passent dans la boîte de réception.</p>` : ''}</form>`);
   if (!place.id) $('#p-title').focus();
 }
 function savePlace(data) {
@@ -211,7 +213,7 @@ function openDayReview() {
       <button type="button" class="round white" data-act="toggle" data-kind="${o.kind}" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${today}" aria-label="C'est fait : ${esc(o.title)}">${ICON.check}</button></li>`).join('')}</ul>
       ${tasks.length > 1 ? `<button type="button" class="quiet wide" data-act="rv-move-all">Reporter les ${tasks.length} tâches à demain</button>` : ''}</div>` : ''}
     <div class="field"><span class="label">Demain, ${esc(L.toDate(next).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</span>
-      ${booked.length || plan.length ? `<ul class="tomorrow">${[...booked.map(e => [e.allDay ? '' : e.time, eventRow(e)]), ...plan.map(o => [o.time || '99', `<li><b>${esc(o.title)}</b><time>${o.time}</time></li>`])]
+      ${booked.length || plan.length ? `<ul class="tomorrow">${[...booked.map(e => [e.allDay ? '' : e.time, eventRow(e, next)]), ...plan.map(o => [o.time || '99', `<li><b>${esc(o.title)}</b><time>${o.time}</time></li>`])]
         .sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('')}</ul>` : '<p>Rien de prévu pour le moment.</p>'}
       <div class="slot"><input name="next" placeholder="Ajouter pour demain" aria-label="Ajouter pour demain" maxlength="200" autocomplete="off"><button class="round" aria-label="Ajouter">${ICON.plus}</button></div></div>
     <button type="button" class="pill full" data-act="rv-close">Clore la journée<i>${ICON.check}</i></button></form>`, openDayReview);
@@ -239,7 +241,7 @@ function openWeekReview() {
     <button type="button" class="pill full" data-act="rv-week">C'est vu<i>${ICON.check}</i></button></form>`, openWeekReview);
 }
 
-/* ---------- Bienvenue, réglages ---------- */
+/* ---------- Bienvenue ---------- */
 
 const STARTERS = [
   { title: 'Me lever', times: ['07:15'], days: L.EVERY_DAY }, { title: 'Magnésium', times: ['08:00', '12:30', '20:00'], days: L.EVERY_DAY },
@@ -255,44 +257,93 @@ export function openWelcome() {
     <button class="pill full">Commencer<i>${ICON.check}</i></button></form>`);
 }
 
-function openSettings() {
-  const notif = !('Notification' in window) ? 'none' : Notification.permission;
-  const count = agenda.list().length;
-  openSheet(`<form method="dialog" id="settings">${sheetHead('Réglages')}
-    <label class="field"><span class="label">Prénom</span><input name="name" value="${esc(app.state.name)}" maxlength="40" autocomplete="given-name"></label>
-    <div class="field"><span class="label">Agendas Proton</span>${agendaStatus()}
-      <button type="button" class="quiet wide" data-act="agenda">${count ? `Gérer ${count > 1 ? `mes ${count} agendas` : 'mon agenda'}` : 'Ajouter un agenda'}</button></div>
-    <div class="field"><span class="label">Rappels</span>
-      <p>Pour que le téléphone sonne même quand Kairo est fermé, ajoute tes horaires à l'app Calendrier. Refais-le quand tu changes un horaire, en supprimant l'ancien événement.</p>
-      <button type="button" class="quiet wide" data-act="ics">Ajouter tous mes rappels au Calendrier</button>
-      ${notif === 'default' ? '<button type="button" class="quiet wide" data-act="notify">Activer la pastille et les notifications</button>' : ''}
-      <p class="hint">${notif === 'granted' ? "Notifications actives tant que l'app est ouverte." : notif === 'denied' ? 'Notifications refusées : à rétablir dans les réglages du téléphone.' : notif === 'none' ? "Sur iPhone, les notifications demandent d'abord d'ajouter Kairo à l'écran d'accueil." : "Elles fonctionnent tant que l'app est ouverte."}</p></div>
-    <div class="field"><span class="label">Données</span><p>Tes routines et tes tâches restent sur cet appareil. Garde une copie de temps en temps.</p>
-      <button type="button" class="quiet wide" data-act="backup">Enregistrer une copie</button>
-      <button type="button" class="quiet wide" data-act="restore">Restaurer une copie</button>
-      <input type="file" id="restore" accept=".json,application/json" hidden></div>
-    <button class="pill full">Terminé<i>${ICON.check}</i></button></form>`);
+
+/* ---------- Un jour du calendrier, affichage des tâches ---------- */
+
+export function openDay(day) {
+  const events = agenda.eventsOn(day);
+  const title = L.toDate(day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  openSheet(`<div class="sheet-body">${sheetHead(title[0].toUpperCase() + title.slice(1))}
+    ${events.length ? `<ul class="tomorrow">${events.map(e => eventRow(e, day)).join('')}</ul>` : '<p class="hint">Rien de prévu ce jour-là.</p>'}</div>`);
 }
 
-function agendaStatus() {
-  const { syncedAt, error } = agenda.status;
-  if (error) return `<p class="warn">${esc(error)}</p>`;
-  if (syncedAt) {
-    const old = Date.now() - syncedAt > 86400000;
-    const when = syncedAt.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-    return `<p${old ? ' class="warn"' : ''}>Dernière lecture le ${when}.${old ? ' La tâche « Agenda » semble arrêtée : relance-la dans l\'onglet Actions de GitHub.' : ''}</p>`;
-  }
-  return '<p>Tes événements Proton s\'affichent dans le calendrier et sur l\'accueil, en lecture seule.</p>';
+function openDisplay() {
+  const t = displayToggles();
+  const part = (label, html) => (html ? `<div class="field"><span class="label">${label}</span><div class="set-box">${html}</div></div>` : '');
+  openSheet(`<div class="sheet-body">${sheetHead('Afficher dans Tâches')}${part('Listes', t.lists)}${part('Domaines', t.areas)}${part('Détails', t.details)}
+    <p class="hint">Masquer ne supprime rien : tout réapparaît en réactivant l'interrupteur.</p></div>`, openDisplay);
 }
 
+/* ---------- Eau et météo ---------- */
+
+function openWater() {
+  const { state, today } = app, ml = state.water[today] ?? 0;
+  const days = Array.from({ length: 7 }, (_, i) => L.addDays(today, i - 6));
+  openSheet(`<div class="sheet-body">${sheetHead('Eau')}
+    <div class="lead"><strong class="huge">${L.liters(ml)}</strong><p>${ml >= state.waterGoal ? 'Objectif atteint' : `Encore ${L.liters(state.waterGoal - ml)} pour atteindre ${L.liters(state.waterGoal)}`}</p></div>
+    <div class="drinks">${[[-state.waterGlass, 'minus', 'Retirer'], [state.waterGlass, 'plus', 'Un verre'], [500, 'plus', 'Une bouteille']].map(([n, icon, label]) => `<button type="button" class="quiet${n === state.waterGlass ? ' white' : ''}" data-act="drink" data-ml="${n}"${n < 0 && !ml ? ' disabled' : ''}><b>${label}</b><small>${Math.abs(n)} ml</small></button>`).join('')}</div>
+    <div class="field"><span class="label">7 derniers jours</span><div class="bars water-bars" role="img" aria-label="${days.map(d => `${L.dayLabel(d, today)} ${L.liters(state.water[d] ?? 0)}`).join(', ')}">
+      ${days.map(d => `<div><i style="--p:${Math.min(100, Math.round((state.water[d] ?? 0) / state.waterGoal * 100))}%"></i><span>${L.DAYS[L.weekday(d)][0].toUpperCase()}</span></div>`).join('')}</div></div>
+    <div class="set-box">${stepper('waterGoal', 'Objectif par jour', L.liters(state.waterGoal), 250)}${stepper('waterGlass', "Taille d'un verre", `${state.waterGlass} ml`, 50)}</div></div>`, openWater);
+}
+
+function openWeather() {
+  const { place } = app.state, data = W.weather(place);
+  if (!data) return openCity();
+  const { current: c, daily: d } = data;
+  openSheet(`<div class="sheet-body">${sheetHead(esc(place.name))}
+    <div class="lead"><strong class="huge">${Math.round(c.temperature_2m)}°</strong><p>${W.describe(c.weather_code, c.is_day)[1]}, ressenti ${Math.round(c.apparent_temperature)}°</p></div>
+    <ul class="hours">${W.nextHours(data).map(h => `<li><span>${h.hour}</span>${W.weatherIcon(h.code, h.isDay)}<b>${h.temp}°</b><small>${h.rain >= 10 ? `${h.rain} %` : ''}</small></li>`).join('')}</ul>
+    <ul class="forecast">${d.time.map((day, i) => `<li><b>${esc(L.dayLabel(day, app.today))}</b><small>${d.precipitation_probability_max?.[i] >= 10 ? `${d.precipitation_probability_max[i]} %` : ''}</small>${W.weatherIcon(d.weather_code[i], 1)}<span>${Math.round(d.temperature_2m_min[i])}° / ${Math.round(d.temperature_2m_max[i])}°</span></li>`).join('')}</ul>
+    <p class="hint">Les pourcentages sont les risques de pluie. Prévisions Open-Meteo.</p>
+    <button type="button" class="quiet wide" data-act="city">Changer de ville</button></div>`);
+}
+
+let cities = [];
+function openCity(query = '', message = '') {
+  openSheet(`<form method="dialog" id="city">${sheetHead('Ville de la météo')}
+    <div class="slot"><input name="q" type="search" value="${esc(query)}" placeholder="Nom de la ville" aria-label="Nom de la ville" maxlength="80" autocomplete="off" enterkeyhint="search"><button class="round white" aria-label="Chercher">${ICON.next}</button></div>
+    ${message ? `<p class="hint">${message}</p>` : ''}
+    ${cities.length ? `<div class="set-box">${cities.map((c, i) => `<button type="button" class="set-row" data-act="city-pick" data-i="${i}"><span>${esc(c.name)}<small>${esc(c.detail)}</small></span>${ICON.next}</button>`).join('')}</div>` : ''}
+    <button type="button" class="quiet wide" data-act="locate">${ICON.pin}Utiliser ma position</button></form>`);
+}
+async function findCity(query) {
+  if (!query) return problem('Écris le nom d\'une ville.', '#city [name=q]');
+  cities = [];
+  let message = '';
+  try { cities = await W.searchCity(query); if (!cities.length) message = 'Aucune ville trouvée. Vérifie l\'orthographe.'; }
+  catch { message = 'Recherche impossible : vérifie ta connexion.'; }
+  if ($('#city')) openCity(query, message);
+}
+async function setPlace(place) {
+  app.state.place = W.roundPlace(place);
+  cities = [];
+  sheet.close();
+  commit();
+  await W.refreshWeather(app.state.place);
+  app.render();
+  if (!W.weather(app.state.place)) toast('Météo indisponible pour le moment.');
+}
+function locate() {
+  if (!navigator.geolocation) return toast('La position n\'est pas disponible ici : cherche ta ville.');
+  toast('Recherche de ta position…');
+  navigator.geolocation.getCurrentPosition(p => setPlace({ name: 'Ma position', lat: p.coords.latitude, lon: p.coords.longitude }),
+    () => toast('Position refusée ou introuvable : cherche ta ville.'), { timeout: 15000, maximumAge: 600000 });
+}
+
+/* ---------- Agendas ---------- */
+
+let palette = ''; // agenda dont on choisit la couleur
 function openAgenda(key = agenda.agendaKey()) {
   const list = agenda.list(), active = agenda.agendaKey();
   openSheet(`<form method="dialog" id="agenda">${sheetHead('Agendas Proton')}
-    ${list.length ? `<div class="field"><span class="label">Mes agendas</span>${list.map(c => `<div class="slot"><u class="cal-dot" style="background:${c.color}"></u><input data-cal="${esc(c.id)}" value="${esc(c.name)}" maxlength="60" aria-label="Nom de l'agenda" autocomplete="off">
-      ${c.isFile ? `<button type="button" class="round" data-act="agenda-remove" data-id="${esc(c.id)}" aria-label="Retirer ${esc(c.name)}">${ICON.close}</button>` : ''}</div>`).join('')}</div>` : ''}
+    ${list.length ? `<div class="field"><span class="label">Mes agendas</span>${list.map(c => `<div class="slot"><button type="button" class="round" data-act="cal-color" data-id="${esc(c.id)}" aria-expanded="${palette === c.id}" aria-label="Couleur de ${esc(c.name)}"><u class="cal-dot" style="background:${c.color}"></u></button><input data-cal="${esc(c.id)}" value="${esc(c.name)}" maxlength="60" aria-label="Nom de l'agenda" autocomplete="off">
+      ${c.isFile ? `<button type="button" class="round" data-act="agenda-remove" data-id="${esc(c.id)}" aria-label="Retirer ${esc(c.name)}">${ICON.close}</button>` : ''}</div>
+      ${palette === c.id ? `<div class="palette">${agenda.COLORS.map((color, i) => `<button type="button" data-act="cal-pick" data-id="${esc(c.id)}" data-color="${color}" style="--c:${color}" aria-pressed="${color.toLowerCase() === c.color.toLowerCase()}" aria-label="Couleur ${i + 1}"></button>`).join('')}</div>` : ''}`).join('')}
+      <p class="hint">Touche une pastille pour reprendre la couleur que tu as dans Proton.</p></div>` : ''}
     <div class="field"><span class="label">Importer</span><p>Un ou plusieurs fichiers .ics exportés depuis Proton. Ils ne se mettent pas à jour seuls : réimporte un agenda pour le remplacer.</p>
       <button type="button" class="quiet wide" data-act="agenda-file">Choisir des fichiers .ics</button><input type="file" id="agenda-file" accept=".ics,text/calendar" multiple hidden></div>
-    <div class="field"><span class="label">Synchroniser automatiquement</span>${active ? agendaStatus() : ''}</div>
+    <div class="field"><span class="label">Synchroniser automatiquement</span>${active ? `<p>${agendaStatus()}</p>` : ''}</div>
     <details${active && !agenda.status.error ? '' : ' open'}><summary>${active ? 'Ajouter un agenda, revoir les étapes' : 'Étapes'}</summary>
     <ol class="steps">
       <li><b>Dans Proton Calendar, sur ordinateur</b><p>Réglages → Tous les réglages → Calendriers, choisis ton agenda, puis « Partager avec tout le monde » → Créer un lien, en vue complète. Fais-le pour chaque agenda à afficher. Cette option demande un abonnement Proton payant.</p></li>
@@ -342,7 +393,21 @@ async function restore(file) {
 const change = fn => el => { draft.touched = true; fn(el); renderEditor(); };
 
 export const SHEET_ACTIONS = {
-  close: closeSheet, settings: openSettings,
+  close: closeSheet,
+  day: el => openDay(el.dataset.day),
+  display: openDisplay,
+  water: openWater, weather: openWeather, city: () => { cities = []; openCity(); }, locate,
+  'city-pick': el => setPlace(cities[el.dataset.i]),
+  'cal-color': el => { palette = palette === el.dataset.id ? '' : el.dataset.id; openAgenda(); },
+  'cal-pick': el => { palette = ''; agenda.setPref(el.dataset.id, { color: el.dataset.color }, app.today); app.render(); openAgenda(); },
+  'hide-area': () => {
+    const before = snapshot();
+    app.state.hide[`area:${place.id}`] = true;
+    app.list = null;
+    sheet.close();
+    commit();
+    toast(`« ${place.title} » masqué`, undoTo(before));
+  },
   understood: change(applyUnderstood),
   once: change(() => { draft.repeat = false; }),
   repeat: change(() => { draft.repeat = true; }),
@@ -392,7 +457,7 @@ export const SHEET_ACTIONS = {
   'tip-yes': el => { L.applyAdvice(app.state, L.advice(app.state, app.today)[el.dataset.i], app.today); commit(); },
   'tip-no': el => { app.state.dismissed[L.advice(app.state, app.today)[el.dataset.i].key] = app.today; commit(); },
 
-  agenda: () => openAgenda(),
+  agenda: () => { palette = ''; openAgenda(); },
   // La clé est gardée tout de suite : on quitte forcément l'app pour aller la coller dans GitHub.
   'key-new': async () => { await agenda.setKey(agenda.newKey(), app.today); openAgenda(); toast('Clé créée et gardée. Copie-la dans le secret AGENDA_CLE.'); },
   'key-copy': async () => {
@@ -405,7 +470,7 @@ export const SHEET_ACTIONS = {
   'agenda-remove': async el => { await agenda.removeFile(el.dataset.id, app.today); app.render(); openAgenda(); },
   ics: () => exportICS(),
   'ics-one': () => exportICS(draft.id),
-  notify: async () => { await Notification.requestPermission(); app.onSave(); openSettings(); },
+  notify: async () => { await Notification.requestPermission(); app.onSave(); app.render(); },
   backup: () => deliver(`kairo-${app.today}.json`, 'application/json', JSON.stringify(app.state, null, 1)),
   restore: () => $('#restore').click(),
 };
@@ -418,7 +483,7 @@ sheet.addEventListener('input', e => {
   if (field === 'title') renderUnderstood();
   if (field === 'time' || field === 'date') draft.touched = true;
 });
-sheet.addEventListener('change', async e => {
+document.addEventListener('change', async e => {
   const file = e.target.files?.[0];
   if (e.target.id === 'restore' && file) return restore(file);
   if (e.target.id === 'agenda-file' && file) {
@@ -436,6 +501,7 @@ sheet.addEventListener('change', async e => {
     if (e.target.value.trim()) agenda.setPref(e.target.dataset.cal, { name: e.target.value.trim() }, app.today);
     return app.render();
   }
+  if (e.target.id === 'set-name') { app.state.name = e.target.value.trim(); return commit(); }
   if (e.target.dataset.field === 'date') renderEditor();
 });
 sheet.addEventListener('submit', e => {
@@ -444,9 +510,10 @@ sheet.addEventListener('submit', e => {
   if (e.target.id === 'editor') return saveDraft();
   if (e.target.id === 'place') return savePlace(data);
   if (e.target.id === 'evening') return addTomorrow(String(data.get('next')).trim());
+  if (e.target.id === 'city') return findCity(String(data.get('q')).trim());
   if (e.target.id === 'agenda') return saveAgenda(String(data.get('key')).trim());
-  app.state.name = String(data.get('name')).trim();
   if (e.target.id === 'welcome') {
+    app.state.name = String(data.get('name')).trim();
     app.state.ready = true;
     STARTERS.forEach((s, i) => { if (data.get(`s${i}`)) app.state.routines.push(L.createRoutine({ title: s.title, days: s.days, slots: s.times.map(newSlot), start: app.today })); });
   }

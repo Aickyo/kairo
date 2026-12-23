@@ -39,7 +39,18 @@ const starterProjects = () => [{ id: 'p-acheter', title: 'À acheter', area: 'd-
 export const emptyState = () => ({
   v: 2, name: '', ready: false, areas: starterAreas(), projects: starterProjects(),
   routines: [], tasks: [], done: {}, skips: {}, dismissed: {}, reviews: { day: '', week: '' },
+  water: {}, waterGoal: 1500, waterGlass: 250, // en millilitres
+  place: null, // ville de la météo : { name, lat, lon }
+  hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
 });
+
+const clamp = (n, min, max, fallback) => (Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback);
+export function drink(state, day, ml) { state.water[day] = clamp((state.water[day] ?? 0) + ml, 0, 20000, 0); }
+export function setWater(state, key, by) {
+  if (key === 'waterGoal') state.waterGoal = clamp(state.waterGoal + by, 250, 6000, 1500);
+  else state.waterGlass = clamp(state.waterGlass + by, 50, 1000, 250);
+}
+export const liters = ml => `${(ml / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} L`;
 
 const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
 const isTime = s => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
@@ -62,19 +73,25 @@ export function normalize(raw) {
   const named = list => list.filter(x => isObject(x) && x.id).map(x => ({ ...x, id: text(x.id, 40), title: text(x.title, 200) }));
   const areas = Array.isArray(raw.areas) ? named(raw.areas).map(({ id, title }) => ({ id, title })) : starterAreas();
   const projects = (Array.isArray(raw.projects) ? named(raw.projects) : starterProjects())
-    .map(({ id, title, area }) => ({ id, title, area: areas.some(a => a.id === area) ? area : '' }));
+    .map(({ id, title, area, doneOn }) => ({ id, title, area: areas.some(a => a.id === area) ? area : '', ...(isDay(doneOn) ? { doneOn } : {}) }));
   const homes = new Set([...areas, ...projects].map(x => x.id));
   const tasks = raw.tasks.filter(t => isObject(t) && t.id).map(t => ({
     id: text(t.id, 40), title: text(t.title, 200), note: text(t.note, 5000),
     date: isDay(t.date) ? t.date : null, time: isTime(t.time) ? t.time : '', doneOn: isDay(t.doneOn) ? t.doneOn : null,
-    urgent: !!t.urgent, home: homes.has(t.home) ? t.home : '',
+    urgent: !!t.urgent, home: homes.has(t.home) ? t.home : '', ...(t.via ? { via: true } : {}),
   }));
+  const flags = o => Object.fromEntries(Object.entries(isObject(o) ? o : {}).filter(([, v]) => v).map(([k]) => [k, true]));
+  const p = raw.place;
   const byDay = source => Object.fromEntries(Object.entries(isObject(source) ? source : {})
     .filter(([day, marks]) => isDay(day) && isObject(marks)).map(([day, marks]) => [day, { ...marks }]));
   return {
     v: 2, name: text(raw.name, 40), ready: !!raw.ready, areas, projects, routines, tasks, done: byDay(raw.done), skips: byDay(raw.skips),
     dismissed: isObject(raw.dismissed) ? { ...raw.dismissed } : {},
     reviews: { day: isDay(raw.reviews?.day) ? raw.reviews.day : '', week: isDay(raw.reviews?.week) ? raw.reviews.week : '' },
+    water: Object.fromEntries(Object.entries(isObject(raw.water) ? raw.water : {}).filter(([d, n]) => isDay(d) && n > 0).map(([d, n]) => [d, clamp(Number(n), 0, 20000, 0)])),
+    waterGoal: clamp(raw.waterGoal, 250, 6000, 1500), waterGlass: clamp(raw.waterGlass, 50, 1000, 250),
+    place: isObject(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: text(p.name, 80), lat: p.lat, lon: p.lon } : null,
+    hide: flags(raw.hide), closed: flags(raw.closed),
   };
 }
 
@@ -127,7 +144,7 @@ export function occurrences(state, day, today) {
 export function toggle(state, kind, id, key, day, now) {
   if (kind === 'task') {
     const task = state.tasks.find(t => t.id === id);
-    if (task) task.doneOn = task.doneOn ? null : dayKey(now);
+    if (task) { task.doneOn = task.doneOn ? null : dayKey(now); delete task.via; }
     return;
   }
   if (state.skips[day]?.[key]) { delete state.skips[day][key]; return; }
@@ -183,6 +200,27 @@ export function tasksIn(state, list, today) {
   if (list === 'done') return state.tasks.filter(t => t.doneOn).sort((a, b) => b.doneOn.localeCompare(a.doneOn));
   const rank = t => `${t.date ?? '9999'}${t.time || '99'}`;
   return state.tasks.filter(t => !t.doneOn && test(t)).sort((a, b) => rank(a).localeCompare(rank(b)));
+}
+
+// Avancement d'un projet. Il est complet quand il ne reste rien, et se rouvre dès qu'on y ajoute une tâche.
+export function projectStatus(state, project) {
+  const tasks = state.tasks.filter(t => t.home === project.id), done = tasks.filter(t => t.doneOn).length;
+  return { done, open: tasks.length - done, part: tasks.length ? Math.round(done / tasks.length * 100) : 0, complete: done === tasks.length && (done > 0 || !!project.doneOn) };
+}
+
+// Toucher le rond termine le projet et ses tâches ; le toucher à nouveau rouvre celles-là, pas celles cochées une à une.
+export function toggleProject(state, id, today) {
+  const project = state.projects.find(p => p.id === id), tasks = state.tasks.filter(t => t.home === id);
+  if (projectStatus(state, project).complete) {
+    const reopen = tasks.filter(t => t.via);
+    if (!project.doneOn && !reopen.length) return false;
+    delete project.doneOn;
+    for (const t of reopen) { t.doneOn = null; delete t.via; }
+    return true;
+  }
+  project.doneOn = today;
+  for (const t of tasks) if (!t.doneOn) { t.doneOn = today; t.via = true; }
+  return true;
 }
 
 export function homeLabel(state, home) {

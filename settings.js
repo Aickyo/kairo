@@ -1,0 +1,42 @@
+// L'onglet Réglages : tout ce qui se règle, au même endroit.
+import * as L from './logic.js';
+import { app, esc, ICON, LISTS } from './store.js';
+import * as agenda from './agenda.js';
+import { head, toggle } from './parts.js';
+
+const group = (title, html, hint = '') => `<section class="set"><h2>${title}</h2><div class="set-box">${html}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</section>`;
+const link = (act, label, value = '') => `<button type="button" class="set-row" data-act="${act}"><span>${label}</span><em>${value}</em>${ICON.next}</button>`;
+const show = (key, label) => toggle(label, !app.state.hide[key], `data-act="hide" data-key="${esc(key)}"`);
+export const stepper = (key, label, value, by) => `<div class="set-row"><span>${label}</span><button type="button" class="round" data-act="step" data-key="${key}" data-by="-${by}" aria-label="Diminuer">${ICON.minus}</button>
+  <b class="step-value">${value}</b><button type="button" class="round" data-act="step" data-key="${key}" data-by="${by}" aria-label="Augmenter">${ICON.plus}</button></div>`;
+
+export const displayToggles = () => {
+  const { areas } = app.state;
+  return { lists: Object.entries(LISTS).map(([id, label]) => show(`list:${id}`, label)).join(''), areas: areas.map(a => show(`area:${a.id}`, esc(a.title))).join(''),
+    details: show('counts', 'Nombre de tâches') + show('details', 'Dates, projets et notes sous les tâches') + show('done-projects', 'Projets terminés') };
+};
+
+export function agendaStatus() {
+  const { syncedAt, error } = agenda.status;
+  if (error) return `<span class="warn">${esc(error)}</span>`;
+  if (!syncedAt) return 'Tes événements Proton, en lecture seule.';
+  const when = syncedAt.toLocaleString('fr-FR', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
+  return Date.now() - syncedAt > 86400000 ? `<span class="warn">Dernière lecture le ${when}. La tâche « Agenda » semble arrêtée : relance-la dans l'onglet Actions de GitHub.</span>` : `Dernière lecture le ${when}.`;
+}
+
+export function viewSettings() {
+  const { state } = app, calendars = agenda.list();
+  const notif = !('Notification' in window) ? 'none' : Notification.permission;
+  const notifHint = { granted: "Les notifications fonctionnent tant que l'app est ouverte.", denied: 'Notifications refusées : à rétablir dans les réglages du téléphone.',
+    none: "Sur iPhone, ajoute d'abord Kairo à l'écran d'accueil pour les notifications." }[notif] ?? '';
+  return `<div class="narrow">${head('', 'Réglages')}
+    ${group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)}
+    ${group('Accueil', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:agenda', 'Agenda du jour'))}
+    ${group('Météo', link('city', 'Ville', esc(state.place?.name ?? 'À choisir')), 'Prévisions Open-Meteo. Seule la position arrondie de ta ville leur est envoyée.')}
+    ${group('Eau', stepper('waterGoal', 'Objectif par jour', L.liters(state.waterGoal), 250) + stepper('waterGlass', "Taille d'un verre", `${state.waterGlass} ml`, 50))}
+    ${group('Agendas Proton', calendars.map(c => `<button type="button" class="set-row" data-act="agenda"><u class="cal-dot" style="background:${c.color}"></u><span>${esc(c.name)}</span><em>${c.hidden ? 'Masqué' : ''}</em>${ICON.next}</button>`).join('') + link('agenda', calendars.length ? 'Noms, couleurs et synchronisation' : 'Ajouter un agenda'), agendaStatus())}
+    ${group('Tâches', link('display', "Choisir ce qui s'affiche"))}
+    ${group('Rappels', link('ics', 'Ajouter mes rappels au Calendrier') + (notif === 'default' ? link('notify', 'Activer la pastille et les notifications') : ''),
+      `Le téléphone sonne ainsi même quand Kairo est fermé. Refais-le quand tu changes un horaire, en supprimant l'ancien événement. ${notifHint}`)}
+    ${group('Données', link('backup', 'Enregistrer une copie') + link('restore', 'Restaurer une copie') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tes routines et tes tâches restent sur cet appareil. Garde une copie de temps en temps.')}</div>`;
+}

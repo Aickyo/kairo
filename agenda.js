@@ -2,11 +2,13 @@
 // La tâche GitHub (.github/workflows/agenda.yml) dépose chaque heure une copie chiffrée dans la branche
 // « agenda » du dépôt ; seule la clé gardée sur cet appareil permet de la lire.
 
-import { parseICS, eventsByDay, calendarName } from './ics.js';
+import { parseICS, eventsByDay, calendarName, calendarColor } from './ics.js';
 import { addDays, uid } from './logic.js';
 
 const STORE = 'kairo:agenda';
-const COLORS = ['#7ecdf5', '#ff9150', '#bea8f5', '#7cc5a2', '#f6a0be', '#f2cf66'];
+// La palette de Proton Calendar.
+export const COLORS = ['#A839A4', '#0F735A', '#8080FF', '#936D58', '#3CBB3A', '#EC3E7C', '#F78400', '#179FD9', '#415DF0', '#DB60D6',
+  '#BA1E55', '#C44800', '#1DA583', '#258723', '#0A77A6', '#5252CC', '#273EB2', '#B4A40E', '#807304', '#54473F'];
 
 let data = read(); // { key, sealed, files: [{ id, name, text }], prefs: { [id]: { name, hidden } } }
 let calendars = []; // [{ id, name, color, hidden, isFile, events }]
@@ -58,7 +60,7 @@ function build(today) {
   for (const c of calendars) {
     if (c.hidden) continue;
     for (const [day, events] of Object.entries(eventsByDay(c.events, addDays(today, -90), addDays(today, 400)))) {
-      (days[day] ??= []).push(...events.map(e => ({ ...e, color: c.color, calendar: c.name })));
+      (days[day] ??= []).push(...events.map(e => ({ ...e, id: `${c.id}|${e.id}`, color: e.color || c.color, calendar: c.name })));
     }
   }
   for (const events of Object.values(days)) events.sort((a, b) => a.time.localeCompare(b.time));
@@ -81,7 +83,7 @@ async function show(today) {
     let events = [];
     try { events = parseICS(s.text); } catch { status.error = `L'agenda ${i + 1} est illisible.`; }
     const pref = data.prefs[s.id] ?? {};
-    return { id: s.id, name: pref.name || s.name || `Agenda ${i + 1}`, color: COLORS[i % COLORS.length], hidden: !!pref.hidden, isFile: !!s.isFile, events };
+    return { id: s.id, name: pref.name || s.name || `Agenda ${i + 1}`, color: pref.color || calendarColor(s.text) || COLORS[i % COLORS.length], hidden: !!pref.hidden, isFile: !!s.isFile, events };
   });
   build(today);
 }

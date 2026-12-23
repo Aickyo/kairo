@@ -1,14 +1,18 @@
 // Démarrage : rendu, navigation, gestes et rappels.
 import * as L from './logic.js';
 import * as agenda from './agenda.js';
-import { app, $, commit, toast, ICON } from './store.js';
-import { viewToday, viewCalendar, viewTasks, viewRoutines } from './views.js';
+import { app, $, commit, save, toast, snapshot, undoTo, ICON, LISTS } from './store.js';
+import { viewCalendar, viewTasks, viewRoutines } from './views.js';
+import { viewToday } from './home.js';
+import { viewSettings } from './settings.js';
+import { refreshWeather } from './weather.js';
 import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, tomorrow, skipKeys } from './sheets.js';
 import { createHero } from './hero.js';
 
 const hero = createHero();
-const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, routines: viewRoutines };
-const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['routines', 'Routines']];
+const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, routines: viewRoutines, settings: viewSettings };
+const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['routines', 'Routines'], ['settings', 'Réglages']];
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 app.render = function render() {
   const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${app.tab === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
@@ -17,11 +21,20 @@ app.render = function render() {
 
   // On garde le focus clavier et les sections dépliées d'un rendu à l'autre.
   const focus = document.activeElement?.closest?.('#view [data-act]');
-  const same = focus && `#view [data-act="${focus.dataset.act}"]${['key', 'day', 'step', 'id', 'list'].filter(k => focus.dataset[k]).map(k => `[data-${k}="${CSS.escape(focus.dataset[k])}"]`).join('')}`;
+  const same = focus && `#view [data-act="${focus.dataset.act}"]${['key', 'day', 'step', 'id', 'list', 'by'].filter(k => focus.dataset[k]).map(k => `[data-${k}="${CSS.escape(focus.dataset[k])}"]`).join('')}`;
+  const typing = document.activeElement?.matches?.('#view input') ? document.activeElement : null;
+  const levels = new Map([...document.querySelectorAll('#view [data-fill]')].map(x => [x.dataset.fill, x.style.getPropertyValue('--p')]));
   const opened = [...document.querySelectorAll('#view details[open]')].map(d => d.dataset.keep);
   if (app.list && !L.SMART.includes(app.list) && ![...app.state.areas, ...app.state.projects].some(x => x.id === app.list)) app.list = null;
   $('#view').innerHTML = VIEWS[app.tab]();
   for (const d of document.querySelectorAll('#view details')) d.open = opened.includes(d.dataset.keep);
+  // Une saisie en cours survit au rendu ; les jauges glissent de l'ancien niveau au nouveau.
+  const field = typing?.id && document.getElementById(typing.id);
+  if (field) { field.value = typing.value; field.focus({ preventScroll: true }); }
+  for (const x of document.querySelectorAll('#view [data-fill]')) {
+    const from = levels.get(x.dataset.fill), to = x.style.getPropertyValue('--p');
+    if (from && from !== to && !calm.matches) x.animate([{ '--p': from }, { '--p': to }], { duration: 500, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
   if (same) $(same)?.focus({ preventScroll: true });
   const slot = $('.hero');
   if (slot) { slot.prepend(hero.canvas); hero.draw(); }
@@ -53,15 +66,45 @@ const ACTIONS = {
     const before = L.progress(app.state, app.today, app.today).done;
     L.toggle(app.state, kind, id, key, day, new Date());
     navigator.storage?.persist?.();
-    commit();
+    save();
+    // La case se remplit, puis la ligne s'en va.
+    const line = el.closest('#view .row');
+    if (line && !calm.matches) {
+      el.classList.toggle('on');
+      line.classList.add('leaving');
+      setTimeout(app.render, 420);
+    } else app.render();
     if (L.progress(app.state, app.today, app.today).done > before) hero.flow();
   },
+  ring: el => {
+    const project = app.state.projects.find(p => p.id === el.dataset.id), before = snapshot();
+    if (!L.toggleProject(app.state, project.id, app.today)) return toast('Projet complet. Pour le rouvrir, décoche une de ses tâches ou ajoutes-en une.');
+    commit();
+    toast(L.projectStatus(app.state, project).complete ? `« ${project.title} » terminé` : `« ${project.title} » rouvert`, undoTo(before));
+  },
+  fold: el => { const { closed } = app.state, { key } = el.dataset; if (closed[key]) delete closed[key]; else closed[key] = true; commit(); },
+  hide: el => { const { hide } = app.state, { key } = el.dataset; if (hide[key]) delete hide[key]; else hide[key] = true; commit(); },
+  drink: el => { L.drink(app.state, app.today, Number(el.dataset.ml)); commit(); },
+  step: el => { L.setWater(app.state, el.dataset.key, Number(el.dataset.by)); commit(); },
   accept: () => { L.applySuggestion(app.state, L.suggestion(app.state, app.today), app.today); commit(); toast('Horaire décalé'); },
   dismiss: () => { app.state.dismissed[L.suggestion(app.state, app.today).key] = app.today; commit(); },
-  day: el => { app.selected = el.dataset.day; app.render(); },
   month: el => { const d = L.toDate(`${app.month}-01`); d.setMonth(d.getMonth() + Number(el.dataset.step)); app.month = L.dayKey(d).slice(0, 7); app.render(); },
-  now: () => { app.selected = app.today; app.month = app.today.slice(0, 7); app.render(); },
+  now: () => { app.month = app.today.slice(0, 7); app.render(); },
 };
+
+// « Nouvelle tâche » au bas d'une liste : la tâche prend les réglages de la liste.
+document.addEventListener('submit', e => {
+  if (!e.target.matches('.quick')) return;
+  e.preventDefault();
+  const input = $('#quick'), text = input.value.trim(), { state, today, list } = app;
+  if (!text) return;
+  const q = L.parseQuick(text, today);
+  state.tasks.push({ id: L.uid(), title: q?.title ?? text, note: '', date: q?.date ?? (list === 'today' || q?.times[0] ? today : null), time: q?.times[0] ?? '', doneOn: null,
+    urgent: list === 'urgent' || !!q?.urgent, home: LISTS[list] ? '' : list });
+  input.value = '';
+  commit();
+  $('#quick').focus();
+});
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
@@ -121,10 +164,14 @@ async function syncAgenda() {
   if (!drag) app.render();
 }
 
+async function syncWeather() {
+  if (await refreshWeather(app.state.place) && app.tab === 'today' && !drag) app.render();
+}
+
 function tick() {
   const now = new Date(), time = L.nowTime(now), day = L.dayKey(now);
   if (day !== app.today) {
-    if (app.selected === app.today) { app.selected = day; app.month = day.slice(0, 7); }
+    if (app.month === app.today.slice(0, 7)) app.month = day.slice(0, 7);
     app.today = day;
     lastMinute = '';
     agenda.rebuild(day);
@@ -139,6 +186,7 @@ function tick() {
   lastMinute = time;
   if (app.tab === 'today' && !drag && !$('#sheet').open) app.render();
   syncAgenda();
+  syncWeather();
   if (!due.length) return;
   const text = due.map(o => o.title).join(', ');
   toast(`${due[0].time} · ${text}`);
@@ -155,4 +203,5 @@ app.render();
 app.onSave();
 if (!app.state.ready) openWelcome();
 agenda.start(app.today).then(() => { app.render(); return syncAgenda(); });
+syncWeather();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

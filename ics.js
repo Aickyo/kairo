@@ -1,7 +1,7 @@
 // Lecture d'un agenda .ics (Proton, Google, Apple…) : événements simples, sur plusieurs jours et récurrents.
 // Une « heure murale » est stockée comme si elle était en UTC, puis convertie avec le fuseau de l'événement.
 
-import { dayKey, addDays, nowTime } from './logic.js';
+import { dayKey, addDays, nowTime, toDate } from './logic.js';
 
 const DAY = 86400000;
 const CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -44,6 +44,34 @@ export function calendarName(text) {
   return m ? unescape(m[1]).slice(0, 60) : '';
 }
 
+const cssColor = s => /^#[0-9a-f]{6}/i.exec(s.trim())?.[0] ?? (/^[a-z]{3,20}$/i.test(s.trim()) ? s.trim() : '');
+// Couleur de l'agenda, si le fichier la donne avant le premier événement.
+export function calendarColor(text) {
+  const m = /^(?:X-APPLE-CALENDAR-COLOR|COLOR)[^:\r\n]*:(.*)$/m.exec(text.split('BEGIN:VEVENT')[0]);
+  return m ? cssColor(m[1]) : '';
+}
+
+// Un mois en semaines, façon agenda : chaque événement est une barre posée sur une ligne libre.
+export function monthWeeks(month, eventsOn, rows = 3) {
+  const first = `${month}-01`, weeks = [];
+  let day = addDays(first, -((toDate(first).getDay() + 6) % 7));
+  while (day.slice(0, 7) <= month) {
+    const days = Array.from({ length: 7 }, (_, i) => addDays(day, i)), seen = new Map(), lanes = [], bars = [], more = {};
+    for (const d of days) for (const e of eventsOn(d)) if (!seen.has(e.id)) seen.set(e.id, { e, start: days.indexOf(d), end: e.last > days[6] ? 6 : days.indexOf(e.last) });
+    const sorted = [...seen.values()].sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start) || b.e.allDay - a.e.allDay || a.e.time.localeCompare(b.e.time));
+    for (const { e, start, end } of sorted) {
+      let lane = lanes.findIndex(busy => busy < start);
+      if (lane < 0) lane = lanes.length;
+      lanes[lane] = end;
+      if (lane < rows) bars.push({ e, lane, start, span: end - start + 1, before: e.first < days[0], after: e.last > days[6] });
+      else for (let i = start; i <= end; i++) more[days[i]] = (more[days[i]] ?? 0) + 1;
+    }
+    weeks.push({ days, bars, more });
+    day = addDays(day, 7);
+  }
+  return weeks;
+}
+
 export function parseICS(text) {
   if (!/BEGIN:VCALENDAR/.test(text)) throw new Error("Ce n'est pas un agenda");
   const events = [];
@@ -62,6 +90,7 @@ export function parseICS(text) {
     if (name === 'UID') current.uid = value;
     else if (name === 'SUMMARY') current.title = unescape(value);
     else if (name === 'LOCATION') current.place = unescape(value);
+    else if (name === 'COLOR') current.color = cssColor(value);
     else if (name === 'STATUS') current.cancelled = value === 'CANCELLED';
     else if (name === 'DTSTART') current.start = date(value);
     else if (name === 'DTEND') current.end = date(value);
@@ -155,7 +184,7 @@ export function eventsByDay(events, from, to) {
     for (let day = first < from ? from : first; day <= last && day <= to; day = addDays(day, 1)) {
       const whole = allDay || (day > first && day < last);
       (out[day] ??= []).push({
-        title: e.title || 'Occupé', place: e.place ?? '', allDay: whole,
+        id: `${e.uid}|${begin}`, first, last, color: e.color ?? '', title: e.title || 'Occupé', place: e.place ?? '', allDay: whole,
         time: whole ? '' : day === first ? nowTime(new Date(begin)) : '00:00',
         end: whole || day !== last || finish <= begin ? '' : nowTime(new Date(finish)),
       });
