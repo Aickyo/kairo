@@ -39,13 +39,34 @@ const starterProjects = () => [{ id: 'p-acheter', title: 'À acheter', area: 'd-
 export const emptyState = () => ({
   v: 2, name: '', ready: false, areas: starterAreas(), projects: starterProjects(),
   routines: [], tasks: [], done: {}, skips: {}, dismissed: {}, reviews: { day: '', week: '' },
-  water: {}, waterGoal: 1500, waterGlass: 250, // en millilitres
+  water: {}, sips: { day: '', list: [] }, waterGoal: 1500, waterGlass: 250, // en millilitres
   place: null, // ville de la météo : { name, lat, lon }
   hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
 });
 
 const clamp = (n, min, max, fallback) => (Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback);
-export function drink(state, day, ml) { state.water[day] = clamp((state.water[day] ?? 0) + ml, 0, 20000, 0); }
+// Les ajouts du jour sont gardés un par un, pour annuler le dernier et proposer l'heure du suivant.
+export function drink(state, day, ml, time = '') {
+  const before = state.water[day] ?? 0;
+  state.water[day] = clamp(before + ml, 0, 20000, 0);
+  if (state.sips.day !== day) state.sips = { day, list: [] };
+  if (state.water[day] !== before) state.sips.list.push({ ml: state.water[day] - before, time });
+}
+export const lastSip = (state, day) => (state.sips.day === day ? state.sips.list.at(-1) : undefined);
+export function undrink(state, day) {
+  const sip = lastSip(state, day);
+  if (!sip) return;
+  state.sips.list.pop();
+  state.water[day] = clamp((state.water[day] ?? 0) - sip.ml, 0, 20000, 0);
+}
+// Répartit ce qui reste à boire entre le dernier verre (ou 8 h) et 21 h.
+export function nextDrink(state, day, time) {
+  const left = state.waterGoal - (state.water[day] ?? 0), end = 21 * 60;
+  if (left <= 0 || toMinutes(time) >= end) return '';
+  const last = state.sips.day === day ? state.sips.list.findLast(s => s.ml > 0)?.time : '';
+  const from = last ? toMinutes(last) : 8 * 60;
+  return toTime(Math.min(end, Math.round((from + (end - from) / Math.ceil(left / state.waterGlass)) / 5) * 5));
+}
 export function setWater(state, key, by) {
   if (key === 'waterGoal') state.waterGoal = clamp(state.waterGoal + by, 250, 6000, 1500);
   else state.waterGlass = clamp(state.waterGlass + by, 50, 1000, 250);
@@ -89,6 +110,7 @@ export function normalize(raw) {
     dismissed: isObject(raw.dismissed) ? { ...raw.dismissed } : {},
     reviews: { day: isDay(raw.reviews?.day) ? raw.reviews.day : '', week: isDay(raw.reviews?.week) ? raw.reviews.week : '' },
     water: Object.fromEntries(Object.entries(isObject(raw.water) ? raw.water : {}).filter(([d, n]) => isDay(d) && n > 0).map(([d, n]) => [d, clamp(Number(n), 0, 20000, 0)])),
+    sips: { day: isDay(raw.sips?.day) ? raw.sips.day : '', list: (Array.isArray(raw.sips?.list) ? raw.sips.list : []).filter(s => Number.isFinite(s?.ml)).map(s => ({ ml: s.ml, time: /^\d\d:\d\d$/.test(s.time) ? s.time : '' })) },
     waterGoal: clamp(raw.waterGoal, 250, 6000, 1500), waterGlass: clamp(raw.waterGlass, 50, 1000, 250),
     place: isObject(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: text(p.name, 80), lat: p.lat, lon: p.lon } : null,
     hide: flags(raw.hide), closed: flags(raw.closed),

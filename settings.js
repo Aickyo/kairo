@@ -31,7 +31,8 @@ export function viewSettings() {
     none: "Sur iPhone, ajoute d'abord Kairo à l'écran d'accueil pour les notifications." }[notif] ?? '';
   return `<div class="narrow">${head('', 'Réglages')}
     ${group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)}
-    ${group('Accueil', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:agenda', 'Agenda du jour'))}
+    ${group('Routines', link('routines', 'Mes routines', state.routines.filter(r => !r.end).length || ''), 'Ajouter, modifier, voir tes séries et le bilan de la semaine.')}
+    ${group('Accueil', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:agenda', 'Agenda du jour') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))}
     ${group('Météo', link('city', 'Ville', esc(state.place?.name ?? 'À choisir')), 'Prévisions Open-Meteo. Seule la position arrondie de ta ville leur est envoyée.')}
     ${group('Eau', stepper('waterGoal', 'Objectif par jour', L.liters(state.waterGoal), 250) + stepper('waterGlass', "Taille d'un verre", `${state.waterGlass} ml`, 50))}
     ${group('Agendas Proton', calendars.map(c => `<button type="button" class="set-row" data-act="agenda"><u class="cal-dot" style="background:${c.color}"></u><span>${esc(c.name)}</span><em>${c.hidden ? 'Masqué' : ''}</em>${ICON.next}</button>`).join('') + link('agenda', calendars.length ? 'Noms, couleurs et synchronisation' : 'Ajouter un agenda'), agendaStatus())}

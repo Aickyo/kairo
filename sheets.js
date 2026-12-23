@@ -267,6 +267,12 @@ export function openDay(day) {
     ${events.length ? `<ul class="tomorrow">${events.map(e => eventRow(e, day)).join('')}</ul>` : '<p class="hint">Rien de prévu ce jour-là.</p>'}</div>`);
 }
 
+function openCalendars() {
+  openSheet(`<div class="sheet-body">${sheetHead('Agendas affichés')}
+    <div class="set-box">${agenda.list().map(c => `<button type="button" class="switch" role="switch" aria-checked="${!c.hidden}" data-act="cal-toggle" data-id="${esc(c.id)}"><u class="cal-dot" style="background:${c.color}"></u><span>${esc(c.name)}</span><i></i></button>`).join('')}</div>
+    <button type="button" class="quiet wide" data-act="agenda">Noms, couleurs et synchronisation</button></div>`, openCalendars);
+}
+
 function openDisplay() {
   const t = displayToggles();
   const part = (label, html) => (html ? `<div class="field"><span class="label">${label}</span><div class="set-box">${html}</div></div>` : '');
@@ -395,7 +401,7 @@ const change = fn => el => { draft.touched = true; fn(el); renderEditor(); };
 export const SHEET_ACTIONS = {
   close: closeSheet,
   day: el => openDay(el.dataset.day),
-  display: openDisplay,
+  display: openDisplay, calendars: openCalendars,
   water: openWater, weather: openWeather, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
   'cal-color': el => { palette = palette === el.dataset.id ? '' : el.dataset.id; openAgenda(); },

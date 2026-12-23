@@ -11,7 +11,7 @@ export function viewCalendar() {
   const { today, month } = app;
   const calendars = agenda.list();
   const title = L.toDate(`${month}-01`).toLocaleDateString('fr-FR', { month: 'long' });
-  const year = month.slice(0, 4) === today.slice(0, 4) ? '' : ` ${month.slice(0, 4)}`;
+  const year = month.slice(0, 4);
   const weeks = monthWeeks(month, agenda.eventsOn).map(({ days, bars, more }) => `<div class="cal-week">
       ${days.map((day, i) => {
         const n = agenda.eventsOn(day).length;
@@ -22,15 +22,13 @@ export function viewCalendar() {
       ${days.map((day, i) => (more[day] ? `<i class="cal-more" style="grid-area:5 / ${i + 1}">+${more[day]}</i>` : '')).join('')}</div>`).join('');
 
   return `<div class="cal">
-    <header class="cal-head"><h1>${title}${year}</h1><div class="head-actions">
-      <button type="button" class="round" data-act="now" aria-label="Revenir à aujourd'hui"><b class="cal-now">${Number(today.slice(8))}</b></button>
+    <header class="cal-head">${calendars.length ? round('calendars', 'Choisir les agendas affichés', 'filter') : ''}<h1>${title}<small>${year}</small></h1><div class="head-actions">
+      ${month === today.slice(0, 7) ? '' : `<button type="button" class="round" data-act="now" aria-label="Revenir à aujourd'hui"><b class="cal-now">${Number(today.slice(8))}</b></button>`}
       ${round('month', 'Mois précédent', 'prev', ' data-step="-1"')}${round('month', 'Mois suivant', 'next', ' data-step="1"')}</div></header>
     ${agenda.status.error ? `<p class="warn cal-note">${esc(agenda.status.error)}</p>` : ''}
     <div class="cal-names" aria-hidden="true">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => `<span${month === today.slice(0, 7) && (L.weekday(today) + 6) % 7 === i ? ' class="now"' : ''}>${d}</span>`).join('')}</div>
     <div class="cal-grid">${weeks}</div>
-    ${calendars.length ? `<div class="calendars">${calendars.map(c => `<button type="button" data-act="cal-toggle" data-id="${esc(c.id)}" aria-pressed="${!c.hidden}"><u style="--c:${c.color}"></u>${esc(c.name)}</button>`).join('')}
-        ${round('agenda', 'Gérer les agendas et leurs couleurs', 'settings')}</div>`
-    : `<button type="button" class="pill cal-add" data-act="agenda">Ajouter un agenda Proton<i>${ICON.plus}</i></button>`}</div>`;
+    ${calendars.length ? '' : `<button type="button" class="pill cal-add" data-act="agenda">Ajouter un agenda Proton<i>${ICON.plus}</i></button>`}</div>`;
 }
 
 /* ---------- Tâches ---------- */
@@ -58,23 +56,32 @@ export function viewTasks() {
   return `<div class="narrow">${app.list ? viewList() : viewPlaces()}</div>`;
 }
 
+// Un emoji en tête de nom devient l'icône de la liste.
+const TINTS = ['#ff9f0a', '#30b35c', '#8e7bff', '#ff5d8f', '#22a7d6', '#c98a4b'];
+function badge(title, tint, icon) {
+  const emoji = /^\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?)*/u.exec(title)?.[0];
+  return [`<span class="badge" style="--c:${tint}">${emoji ?? icon}</span>`, emoji ? title.slice(emoji.length).trim() || title : title];
+}
+
 function viewPlaces() {
-  const { state } = app, { hide, closed } = state;
-  const smart = id => (hide[`list:${id}`] ? '' : `<li><button type="button" class="place" data-act="open" data-list="${id}"><span class="s-icon s-${id}">${ICON[id]}</span><b>${LISTS[id]}</b>${count(openIn(id))}</button></li>`);
-  const area = a => {
+  const { state, today } = app, { hide, closed } = state;
+  const card = (id, icon) => (hide[`list:${id}`] ? '' : `<button type="button" class="deck deck-${id}" data-act="open" data-list="${id}"><span>${icon}${id === 'done' || hide.counts ? '' : `<strong>${openIn(id)}</strong>`}</span><b>${LISTS[id]}</b></button>`);
+  const cards = card('today', `<i class="deck-date">${Number(today.slice(8))}</i>`) + card('planned', ICON.planned) + card('all', ICON.inbox) + card('urgent', ICON.alarm) + card('done', ICON.check);
+  const area = (a, i) => {
     if (hide[`area:${a.id}`]) return '';
     const projects = visible(state.projects.filter(p => p.area === a.id)), shut = closed[`area:${a.id}`];
-    const waiting = shut ? projects.reduce((n, p) => n + openIn(p.id), openIn(a.id)) : openIn(a.id);
-    return `<section class="area"><div class="area-head"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}">${ICON.area}<b>${esc(a.title)}</b>${count(waiting)}</button>
-      ${projects.length ? `<button type="button" class="chevron" data-act="fold" data-key="area:${esc(a.id)}" aria-expanded="${!shut}" aria-label="${shut ? 'Déplier' : 'Replier'} ${esc(a.title)}">${ICON.down}</button>` : ''}</div>
-      ${shut ? '' : `<ul class="projects">${projects.map(projectRow).join('')}</ul>`}</section>`;
+    const [icon, name] = badge(a.title, TINTS[i % TINTS.length], ICON.area);
+    return `<li><div class="area-head"><button type="button" class="place" data-act="open" data-list="${esc(a.id)}">${icon}<b>${esc(name)}</b>${count(projects.reduce((n, p) => n + openIn(p.id), openIn(a.id)))}</button>
+      ${projects.length ? `<button type="button" class="chevron" data-act="fold" data-key="area:${esc(a.id)}" aria-expanded="${!shut}" aria-label="${shut ? 'Déplier' : 'Replier'} ${esc(a.title)}">${ICON.down}</button>` : `<span class="chevron">${ICON.next}</span>`}</div>
+      ${shut || !projects.length ? '' : `<ul class="projects">${projects.map(projectRow).join('')}</ul>`}</li>`;
   };
   const loose = visible(state.projects.filter(p => !p.area));
+  const inbox = hide['list:inbox'] ? '' : `<li><div class="area-head"><button type="button" class="place" data-act="open" data-list="inbox"><span class="badge" style="--c:#3b82f6">${ICON.inbox}</span><b>${LISTS.inbox}</b>${count(openIn('inbox'))}</button><span class="chevron">${ICON.next}</span></div></li>`;
+  const lists = inbox + state.areas.map(area).join('') + (loose.length ? `<li><ul class="projects loose">${loose.map(projectRow).join('')}</ul></li>` : '');
   return `${head('', 'Tâches', round('display', "Choisir ce qui s'affiche", 'eye'))}
-    <ul class="smart">${['inbox', 'today', 'planned', 'urgent', 'someday', 'done'].map(smart).join('')}</ul>
-    ${loose.length ? `<section class="area"><ul class="projects">${loose.map(projectRow).join('')}</ul></section>` : ''}
-    ${state.areas.map(area).join('')}
-    <button type="button" class="link new-list" data-act="new-list">${ICON.plus}Nouvelle liste</button>`;
+    ${cards ? `<div class="decks">${cards}</div>` : ''}
+    <div class="strip-head"><h2>Mes listes</h2><button type="button" class="link" data-act="new-list">Nouvelle liste</button></div>
+    ${lists ? `<ul class="lists">${lists}</ul>` : ''}`;
 }
 
 function viewList() {
@@ -116,7 +123,8 @@ export function viewRoutines() {
   const total = stats.reduce((n, s) => n + s.total, 0), done = stats.reduce((n, s) => n + s.done, 0);
   const active = state.routines.filter(r => !r.end);
 
-  return `${head(active.length ? plural(active.length, 'routine') : 'Aucune routine', 'Routines')}
+  return `<div class="narrow"><div class="bar-top"><button type="button" class="round" data-act="tab" data-tab="settings" aria-label="Retour aux réglages">${ICON.prev}</button>${round('add', 'Nouvelle routine', 'plus')}</div>
+    ${head(active.length ? plural(active.length, 'routine') : 'Aucune routine', 'Routines')}
     <div class="stack">
       ${total ? `<section class="card"><div class="week"><div><p>7 derniers jours</p><strong>${Math.round(done / total * 100)}<span>%</span></strong><small>${done} sur ${total} cochés</small></div>
         <div class="bars" role="img" aria-label="${stats.map(s => `${L.dayLabel(s.day, today)} ${s.done} sur ${s.total}`).join(', ')}">
@@ -129,5 +137,5 @@ export function viewRoutines() {
           <span class="streak"><b>${n > 1 ? `${n} d'affilée` : ''}</b><span class="dots" aria-hidden="true">${dots}</span></span></button></li>`;
       }).join('')}</ul></section>` : `<section class="card"><h2>Installe une habitude</h2><p class="empty">Une routine revient d'elle-même les jours choisis, à une ou plusieurs heures.</p>
         <button type="button" class="pill" data-act="add">Nouvelle routine<i>${ICON.plus}</i></button></section>`}
-    </div>`;
+    </div></div>`;
 }

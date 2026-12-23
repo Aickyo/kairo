@@ -11,19 +11,20 @@ import { createHero } from './hero.js';
 
 const hero = createHero();
 const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, routines: viewRoutines, settings: viewSettings };
-const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['routines', 'Routines'], ['settings', 'Réglages']];
+const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['settings', 'Réglages']];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 
 app.render = function render() {
-  const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${app.tab === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
+  const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
   $('#nav').innerHTML = `<b class="logo">Kairo</b>${TABS.slice(0, 2).map(link).join('')}
     <button type="button" class="fab" data-act="add" aria-label="Ajouter">${ICON.plus}<span>Ajouter</span></button>${TABS.slice(2).map(link).join('')}`;
 
   // On garde le focus clavier et les sections dépliées d'un rendu à l'autre.
   const focus = document.activeElement?.closest?.('#view [data-act]');
-  const same = focus && `#view [data-act="${focus.dataset.act}"]${['key', 'day', 'step', 'id', 'list', 'by'].filter(k => focus.dataset[k]).map(k => `[data-${k}="${CSS.escape(focus.dataset[k])}"]`).join('')}`;
+  const same = focus && `#view [data-act="${focus.dataset.act}"]${['key', 'day', 'step', 'id', 'list', 'by', 'ml'].filter(k => focus.dataset[k]).map(k => `[data-${k}="${CSS.escape(focus.dataset[k])}"]`).join('')}`;
   const typing = document.activeElement?.matches?.('#view input') ? document.activeElement : null;
   const levels = new Map([...document.querySelectorAll('#view [data-fill]')].map(x => [x.dataset.fill, x.style.getPropertyValue('--p')]));
+  const scrolls = new Map([...document.querySelectorAll('#view [data-scroll]')].map(x => [x.dataset.scroll, x.scrollLeft]));
   const opened = [...document.querySelectorAll('#view details[open]')].map(d => d.dataset.keep);
   if (app.list && !L.SMART.includes(app.list) && ![...app.state.areas, ...app.state.projects].some(x => x.id === app.list)) app.list = null;
   $('#view').innerHTML = VIEWS[app.tab]();
@@ -35,6 +36,7 @@ app.render = function render() {
     const from = levels.get(x.dataset.fill), to = x.style.getPropertyValue('--p');
     if (from && from !== to && !calm.matches) x.animate([{ '--p': from }, { '--p': to }], { duration: 500, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
+  for (const x of document.querySelectorAll('#view [data-scroll]')) x.scrollLeft = scrolls.get(x.dataset.scroll) ?? (x.querySelector('[data-first]')?.offsetLeft ?? 0) - 16;
   if (same) $(same)?.focus({ preventScroll: true });
   const slot = $('.hero');
   if (slot) { slot.prepend(hero.canvas); hero.draw(); }
@@ -48,6 +50,13 @@ app.onSave = function updateBadge() {
 };
 
 const go = change => { change(); app.render(); scrollTo(0, 0); };
+
+function changeMonth(step) {
+  const d = L.toDate(`${app.month}-01`);
+  d.setMonth(d.getMonth() + step);
+  app.month = L.dayKey(d).slice(0, 7);
+  app.render();
+}
 
 const ACTIONS = {
   ...SHEET_ACTIONS,
@@ -73,7 +82,10 @@ const ACTIONS = {
       el.classList.toggle('on');
       line.classList.add('leaving');
       setTimeout(app.render, 420);
-    } else app.render();
+    } else {
+      app.render();
+      if (!calm.matches) $(`#view .bubble[data-key="${CSS.escape(key)}"] i`)?.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], 320);
+    }
     if (L.progress(app.state, app.today, app.today).done > before) hero.flow();
   },
   ring: el => {
@@ -84,11 +96,18 @@ const ACTIONS = {
   },
   fold: el => { const { closed } = app.state, { key } = el.dataset; if (closed[key]) delete closed[key]; else closed[key] = true; commit(); },
   hide: el => { const { hide } = app.state, { key } = el.dataset; if (hide[key]) delete hide[key]; else hide[key] = true; commit(); },
-  drink: el => { L.drink(app.state, app.today, Number(el.dataset.ml)); commit(); },
+  drink: el => {
+    const goal = app.state.waterGoal, before = app.state.water[app.today] ?? 0;
+    L.drink(app.state, app.today, Number(el.dataset.ml), L.nowTime(new Date()));
+    commit();
+    if (before < goal && app.state.water[app.today] >= goal) toast('Objectif d\'eau atteint');
+  },
+  undrink: () => { L.undrink(app.state, app.today); commit(); },
+  routines: () => go(() => { app.tab = 'routines'; app.list = null; }),
   step: el => { L.setWater(app.state, el.dataset.key, Number(el.dataset.by)); commit(); },
   accept: () => { L.applySuggestion(app.state, L.suggestion(app.state, app.today), app.today); commit(); toast('Horaire décalé'); },
   dismiss: () => { app.state.dismissed[L.suggestion(app.state, app.today).key] = app.today; commit(); },
-  month: el => { const d = L.toDate(`${app.month}-01`); d.setMonth(d.getMonth() + Number(el.dataset.step)); app.month = L.dayKey(d).slice(0, 7); app.render(); },
+  month: el => changeMonth(Number(el.dataset.step)),
   now: () => { app.month = app.today.slice(0, 7); app.render(); },
 };
 
@@ -96,11 +115,11 @@ const ACTIONS = {
 document.addEventListener('submit', e => {
   if (!e.target.matches('.quick')) return;
   e.preventDefault();
-  const input = $('#quick'), text = input.value.trim(), { state, today, list } = app;
+  const input = $('#quick'), text = input.value.trim(), { state, today, tab, list } = app;
   if (!text) return;
   const q = L.parseQuick(text, today);
-  state.tasks.push({ id: L.uid(), title: q?.title ?? text, note: '', date: q?.date ?? (list === 'today' || q?.times[0] ? today : null), time: q?.times[0] ?? '', doneOn: null,
-    urgent: list === 'urgent' || !!q?.urgent, home: LISTS[list] ? '' : list });
+  state.tasks.push({ id: L.uid(), title: q?.title ?? text, note: '', date: q?.date ?? (tab === 'today' || list === 'today' || q?.times[0] ? today : null), time: q?.times[0] ?? '', doneOn: null,
+    urgent: list === 'urgent' || !!q?.urgent, home: !list || LISTS[list] ? '' : list });
   input.value = '';
   commit();
   $('#quick').focus();
@@ -150,6 +169,20 @@ function release(e) {
 }
 view.addEventListener('pointerup', release);
 view.addEventListener('pointercancel', release);
+
+// Glisser le calendrier de côté change de mois.
+let swipe = null;
+view.addEventListener('pointerdown', e => { swipe = e.isPrimary && e.target.closest('.cal-grid') ? { x: e.clientX, y: e.clientY } : null; });
+view.addEventListener('pointercancel', () => { swipe = null; });
+view.addEventListener('pointerup', e => {
+  if (!swipe) return;
+  const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+  swipe = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 2) return;
+  swallow = true;
+  setTimeout(() => { swallow = false; }, 50);
+  changeMonth(dx < 0 ? 1 : -1);
+});
 // Le clic qui suit un glissement ne doit pas ouvrir la fiche.
 view.addEventListener('click', e => { if (swallow) { e.stopPropagation(); e.preventDefault(); swallow = false; } }, true);
 
