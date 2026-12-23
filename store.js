@@ -71,12 +71,18 @@ export const ICON = {
   alarm: svg('<circle cx="12" cy="13" r="6.500"/><path d="M12 9.500V13l2 1.500M4.500 7 7 4.800M19.500 7 17 4.800"/>'),
   down: svg('<path d="m6 9.500 6 6 6-6"/>'),
   minus: svg('<path d="M5 12h14"/>'),
+  search: svg('<circle cx="11" cy="11" r="6"/><path d="m15.500 15.500 4 4"/>'),
+  steps: svg('<path d="M10 6.500h10M10 12h10M10 17.500h10M5 6.500h.01M5 12h.01M5 17.500h.01" /><path d="M5 6.500h.01M5 12h.01M5 17.500h.01" stroke-width="3.500"/>'),
+  flag: svg('<path d="M6 20V4.500h11.500L15 8.500l2.500 4H6"/>'),
+  folder: svg('<path d="M4 17V7a1.500 1.500 0 0 1 1.500-1.500h4l2 2.500h7A1.500 1.500 0 0 1 20 9.500V17a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17z"/>'),
+  trash: svg('<path d="M5 7h14M9.500 7V4.500h5V7M7 7l.8 12.500h8.400L17 7M10.500 10.500v5.500M13.500 10.500v5.500"/>'),
   filter: svg('<path d="M4 7h16M7 12h10M10 17h4"/>'),
   eye: svg('<path d="M3 12s3.300-6 9-6 9 6 9 6-3.300 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.600"/>'),
   pin: svg('<path d="M12 20.500s6.500-5.500 6.500-10.500a6.500 6.500 0 0 0-13 0c0 5 6.500 10.500 6.500 10.500z"/><circle cx="12" cy="10" r="2.300"/>'),
   note: svg('<path d="M7 4h7l4 4v12H7zM10 12h5M10 16h5"/>'),
 };
 
+export const NO_LIST = 'Aucune liste';
 export const LISTS = {
-  today: "Aujourd'hui", planned: 'Programmées', all: 'Toutes', urgent: 'Urgentes', done: 'Terminées', inbox: 'Boîte de réception',
+  all: 'Toutes', today: "Aujourd'hui", urgent: 'Urgentes', done: 'Terminées',
 };

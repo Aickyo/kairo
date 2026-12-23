@@ -20,7 +20,7 @@ export function row(o, { sub = '', aside = o.time } = {}) {
     ${swipe ? `<span class="swipe" aria-hidden="true">${swipe[1]}</span>` : ''}
     <div class="row-in">${checkbox(o, app.today)}
     <button type="button" class="row-body" data-act="edit" data-kind="${o.kind}" data-id="${esc(o.id)}">
-      <span class="row-text"><b>${o.urgent ? '<i class="bang" aria-label="Urgent">!</i>' : ''}<span class="t">${esc(o.title)}</span>${o.note && o.kind === 'task' && !plainRow ? `<span class="has-note" aria-label="Avec description">${ICON.note}</span>` : ''}</b>${sub && !plainRow ? `<small>${sub}</small>` : ''}</span>
+      <span class="row-text"><b>${o.urgent ? '<i class="bang" aria-label="Urgent">!</i>' : ''}<span class="t">${esc(o.title)}</span>${o.note && o.kind === 'task' && !plainRow ? `<span class="has-note" aria-label="Avec description">${ICON.note}</span>` : ''}${o.checks?.length && !plainRow ? `<span class="has-note">${ICON.steps}<small>${o.checks.filter(c => c.done).length}/${o.checks.length}</small></span>` : ''}</b>${sub && !plainRow ? `<small>${sub}</small>` : ''}</span>
       ${aside ? `<time>${aside}</time>` : ''}
     </button></div></li>`;
 }

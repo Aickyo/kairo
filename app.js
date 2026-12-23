@@ -1,8 +1,9 @@
 // Démarrage : rendu, navigation, gestes et rappels.
 import * as L from './logic.js';
 import * as agenda from './agenda.js';
-import { app, $, commit, save, toast, snapshot, undoTo, ICON, LISTS } from './store.js';
-import { viewCalendar, viewTasks, viewRoutines } from './views.js';
+import { app, $, commit, save, toast, snapshot, undoTo, ICON } from './store.js';
+import { viewCalendar, viewRoutines } from './views.js';
+import { viewTasks, startEdit, finishEdit, keepEdit, editing, clearSearch, growAll, EDIT_ACTIONS } from './tasks.js';
 import { viewToday } from './home.js';
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
@@ -22,7 +23,7 @@ app.render = function render() {
   // On garde le focus clavier et les sections dépliées d'un rendu à l'autre.
   const focus = document.activeElement?.closest?.('#view [data-act]');
   const same = focus && `#view [data-act="${focus.dataset.act}"]${['key', 'day', 'step', 'id', 'list', 'by', 'ml'].filter(k => focus.dataset[k]).map(k => `[data-${k}="${CSS.escape(focus.dataset[k])}"]`).join('')}`;
-  const typing = document.activeElement?.matches?.('#view input') ? document.activeElement : null;
+  const typing = document.activeElement?.matches?.('#view input, #view textarea') ? document.activeElement : null;
   const levels = new Map([...document.querySelectorAll('#view [data-fill]')].map(x => [x.dataset.fill, x.style.getPropertyValue('--p')]));
   const scrolls = new Map([...document.querySelectorAll('#view [data-scroll]')].map(x => [x.dataset.scroll, x.scrollLeft]));
   const opened = [...document.querySelectorAll('#view details[open]')].map(d => d.dataset.keep);
@@ -31,7 +32,13 @@ app.render = function render() {
   for (const d of document.querySelectorAll('#view details')) d.open = opened.includes(d.dataset.keep);
   // Une saisie en cours survit au rendu ; les jauges glissent de l'ancien niveau au nouveau.
   const field = typing?.id && document.getElementById(typing.id);
-  if (field) { field.value = typing.value; field.focus({ preventScroll: true }); }
+  if (field) {
+    const { selectionStart: a, selectionEnd: b } = typing;
+    field.value = typing.value;
+    field.focus({ preventScroll: true });
+    try { field.setSelectionRange(a, b); } catch { /* champ sans curseur : date, heure */ }
+  }
+  growAll();
   for (const x of document.querySelectorAll('#view [data-fill]')) {
     const from = levels.get(x.dataset.fill), to = x.style.getPropertyValue('--p');
     if (from && from !== to && !calm.matches) x.animate([{ '--p': from }, { '--p': to }], { duration: 500, easing: 'cubic-bezier(.2,.8,.2,1)' });
@@ -49,7 +56,25 @@ app.onSave = function updateBadge() {
   navigator.setAppBadge(total - done).catch(() => {});
 };
 
-const go = change => { change(); app.render(); scrollTo(0, 0); };
+// Changer d'écran : le nouveau arrive de la droite, un retour vient de la gauche.
+function go(change, from = 0) {
+  change();
+  clearSearch();
+  app.render();
+  scrollTo(0, 0);
+  if (from && !calm.matches) $('#view').firstElementChild.animate([{ transform: `translateX(${from}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+
+// Une tâche cochée reste visible un instant, le temps de se raviser, puis s'en va.
+let settle = 0;
+function settleRows() {
+  clearTimeout(settle);
+  settle = setTimeout(() => {
+    if (drag || editing()) return settleRows();
+    document.querySelectorAll('#view .settling').forEach(x => x.classList.add('leaving'));
+    settle = setTimeout(app.render, 300);
+  }, 1100);
+}
 
 function changeMonth(step) {
   const d = L.toDate(`${app.month}-01`);
@@ -59,17 +84,17 @@ function changeMonth(step) {
 }
 
 const ACTIONS = {
-  ...SHEET_ACTIONS,
+  ...SHEET_ACTIONS, ...EDIT_ACTIONS,
   tab: el => go(() => { app.tab = el.dataset.tab; app.list = null; }),
-  open: el => go(() => { app.tab = 'tasks'; app.list = el.dataset.list; }),
-  'close-list': () => go(() => { app.list = null; }),
-  add: () => addHere(),
+  open: el => go(() => { app.tab = 'tasks'; app.list = el.dataset.list; }, el.closest('.bar-top') ? -40 : 40),
+  'close-list': () => go(() => { app.list = null; }, -40),
+  add: () => (app.tab === 'tasks' && app.list && app.list !== 'done' ? startEdit() : addHere()),
   'cal-toggle': el => {
     const c = agenda.list().find(x => x.id === el.dataset.id);
     agenda.setPref(c.id, { hidden: !c.hidden }, app.today);
     app.render();
   },
-  edit: el => editItem(el.dataset.kind, el.dataset.id),
+  edit: el => (app.tab === 'tasks' && app.list ? startEdit(el.dataset.id) : editItem(el.dataset.kind, el.dataset.id)),
   toggle: el => {
     const { kind, id, key, day } = el.dataset;
     const before = L.progress(app.state, app.today, app.today).done;
@@ -79,9 +104,10 @@ const ACTIONS = {
     // La case se remplit, puis la ligne s'en va.
     const line = el.closest('#view .row');
     if (line && !calm.matches) {
-      el.classList.toggle('on');
-      line.classList.add('leaving');
-      setTimeout(app.render, 420);
+      const on = el.classList.toggle('on');
+      el.setAttribute('aria-checked', on);
+      line.classList.toggle('settling');
+      settleRows();
     } else {
       app.render();
       if (!calm.matches) $(`#view .bubble[data-key="${CSS.escape(key)}"] i`)?.animate([{ transform: 'scale(.8)' }, { transform: 'scale(1.12)' }, { transform: 'none' }], 320);
@@ -94,7 +120,10 @@ const ACTIONS = {
     commit();
     toast(L.projectStatus(app.state, project).complete ? `« ${project.title} » terminé` : `« ${project.title} » rouvert`, undoTo(before));
   },
-  fold: el => { const { closed } = app.state, { key } = el.dataset; if (closed[key]) delete closed[key]; else closed[key] = true; commit(); },
+  fold: el => { const { closed } = app.state, { key } = el.dataset; if (closed[key]) delete closed[key]; else closed[key] = true;
+    commit();
+    if (closed[key] && !calm.matches) $(`#view [data-key="${CSS.escape(key)}"]`)?.closest('li')?.querySelector('.projects')?.animate([{ opacity: 0, transform: 'translateY(-10px)' }, { opacity: 1, transform: 'none' }], 220);
+  },
   hide: el => { const { hide } = app.state, { key } = el.dataset; if (hide[key]) delete hide[key]; else hide[key] = true; commit(); },
   drink: el => {
     const goal = app.state.waterGoal, before = app.state.water[app.today] ?? 0;
@@ -111,15 +140,15 @@ const ACTIONS = {
   now: () => { app.month = app.today.slice(0, 7); app.render(); },
 };
 
-// « Nouvelle tâche » au bas d'une liste : la tâche prend les réglages de la liste.
+// « Ajouter pour aujourd'hui », sur l'accueil.
 document.addEventListener('submit', e => {
   if (!e.target.matches('.quick')) return;
   e.preventDefault();
-  const input = $('#quick'), text = input.value.trim(), { state, today, tab, list } = app;
+  const input = $('#quick'), text = input.value.trim(), { state, today } = app;
   if (!text) return;
   const q = L.parseQuick(text, today);
-  state.tasks.push({ id: L.uid(), title: q?.title ?? text, note: '', date: q?.date ?? (tab === 'today' || list === 'today' || q?.times[0] ? today : null), time: q?.times[0] ?? '', doneOn: null,
-    urgent: list === 'urgent' || !!q?.urgent, home: !list || LISTS[list] ? '' : list });
+  state.tasks.push({ id: L.uid(), title: q?.title ?? text, note: '', date: q?.date ?? today, time: q?.times[0] ?? '', doneOn: null,
+    urgent: !!q?.urgent, home: '' });
   input.value = '';
   commit();
   $('#quick').focus();
@@ -127,6 +156,8 @@ document.addEventListener('submit', e => {
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
+  // Toucher en dehors de la carte ouverte l'enregistre et la ferme.
+  if (editing() && !e.target.closest('.edit-card, #toast')) finishEdit();
   if (el && !el.disabled) ACTIONS[el.dataset.act](el);
 });
 
@@ -194,7 +225,7 @@ async function syncAgenda() {
   if (!agenda.agendaKey() || Date.now() - lastSync < 15 * 60000) return;
   lastSync = Date.now();
   await agenda.sync(app.today);
-  if (!drag) app.render();
+  if (!drag && !editing()) app.render();
 }
 
 async function syncWeather() {
@@ -208,7 +239,7 @@ function tick() {
     app.today = day;
     lastMinute = '';
     agenda.rebuild(day);
-    app.render();
+    if (!editing()) app.render();
     app.onSave();
   }
   if (time === lastMinute) return;
@@ -227,7 +258,7 @@ function tick() {
     navigator.serviceWorker?.ready.then(r => r.showNotification(text, { body: due[0].time, icon: 'icons/icon-192.png', tag: `kairo-${time}` })).catch(() => {});
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) tick(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) keepEdit(); else tick(); });
 setInterval(tick, 15000);
 
 /* ---------- Démarrage ---------- */

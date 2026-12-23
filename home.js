@@ -1,4 +1,4 @@
-// Accueil : une suite de widgets (journée, eau, météo, agenda, routines), puis les tâches du jour.
+// Accueil : l'important d'abord (prochaine étape, agenda, tâches), puis eau, météo et routines.
 import * as L from './logic.js';
 import { app, esc, ICON } from './store.js';
 import * as agenda from './agenda.js';
@@ -19,14 +19,14 @@ export function viewToday() {
         <button type="button" class="go" data-act="toggle" data-kind="${next.kind}" data-id="${esc(next.id)}" data-key="${esc(next.key)}" data-day="${today}" aria-label="C'est fait : ${esc(next.title)}">${ICON.check}</button></div>`
     : `<div class="glass"><div class="glass-text"><span class="spectrum">${total ? 'Tout est coché' : 'Rien de prévu'}</span><b>${total ? 'Journée bouclée' : 'Ta journée est libre'}</b></div></div>`;
 
+  const tiles = [hide['home:water'] ? '' : waterWidget(time), hide['home:weather'] ? '' : weatherWidget()].filter(Boolean);
   return `<div class="narrow home">${head(date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`)}
       <section class="hero" aria-label="Journée : ${done} sur ${total}"><strong class="score">${done}<span>/${total}</span></strong>${step}</section>
       ${notice(now, total)}
-      ${hide['home:water'] ? '' : waterWidget(time)}
-      ${hide['home:weather'] ? '' : weatherWidget()}
       ${hide['home:agenda'] ? '' : agendaStrip(time)}
-      ${hide['home:routines'] ? '' : routineStrip(all.filter(o => o.kind === 'routine'))}
-      ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}</div>`;
+      ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
+      ${tiles.length ? `<div class="tiles n${tiles.length}">${tiles.join('')}</div>` : ''}
+      ${hide['home:routines'] ? '' : routineStrip(all.filter(o => o.kind === 'routine'))}</div>`;
 }
 
 const title = (label, act, data, link) => `<div class="strip-head"><h2>${label}</h2><button type="button" class="link" data-act="${act}"${data}>${link}</button></div>`;
@@ -37,14 +37,12 @@ const ml = n => `${n.toLocaleString('fr-FR')} ml`;
 function waterWidget(time) {
   const { state, today } = app, drunk = state.water[today] ?? 0, goal = state.waterGoal, glass = state.waterGlass;
   const part = Math.round(drunk / goal * 100), at = L.nextDrink(state, today, time);
-  const advice = drunk >= goal ? 'Bravo, objectif atteint' : !at ? '' : at <= time ? "C'est l'heure d'un verre" : `Prochain verre vers ${at}`;
-  const amounts = [Math.max(50, Math.round(glass * .6 / 50) * 50), glass, glass * 2];
-  return `<section class="water" aria-label="Eau">
-    <button type="button" class="cup" data-act="water" aria-label="Voir le détail de l'eau"><span class="cup-in"><i data-fill="water" style="--p:${Math.min(100, part)}%"></i></span>
-      <svg viewBox="0 0 70 160" preserveAspectRatio="none" aria-hidden="true"><path d="M3 3 12 157H58L67 3"/></svg></button>
-    <div class="water-text"><div class="water-top"><span>Aujourd'hui · ${part}&nbsp;%</span>${L.lastSip(state, today) ? `<button type="button" data-act="undrink" aria-label="Annuler le dernier ajout">${ICON.undo}</button>` : ''}</div>
-      <strong>${ml(drunk)}</strong><b>${drunk >= goal ? `Objectif ${ml(goal)}` : `${ml(goal - drunk)} restants`}</b><small>${advice}</small></div>
-    <div class="water-add">${amounts.map((n, i) => `<button type="button" class="${i === 1 ? 'main' : ''}" data-act="drink" data-ml="${n}" aria-label="Ajouter ${n} ml">+${n}</button>`).join('')}</div></section>`;
+  const advice = drunk >= goal || !at ? '' : at <= time ? "C'est l'heure d'un verre" : `Prochain vers ${at}`;
+  return `<section class="water" aria-label="Eau"><div class="water-top"><span>Eau · ${part}&nbsp;%</span>${L.lastSip(state, today) ? `<button type="button" data-act="undrink" aria-label="Annuler le dernier ajout">${ICON.undo}</button>` : ''}</div>
+    <button type="button" class="water-main" data-act="water" aria-label="${ml(drunk)} sur ${ml(goal)}. Voir le détail"><span class="cup"><span class="cup-in"><i data-fill="water" style="--p:${Math.min(100, part)}%"></i></span>
+      <svg viewBox="0 0 70 160" preserveAspectRatio="none" aria-hidden="true"><path d="M3 3 12 157H58L67 3"/></svg></span>
+      <span class="water-text"><strong>${ml(drunk)}</strong><b>${drunk >= goal ? 'Objectif atteint' : `${ml(goal - drunk)} restants`}</b><small>${advice}</small></span></button>
+    <div class="water-add">${[glass, glass * 2].map((n, i) => `<button type="button" class="${i ? '' : 'main'}" data-act="drink" data-ml="${n}" aria-label="Ajouter ${n} ml">+${n}</button>`).join('')}</div></section>`;
 }
 
 /* ---------- Météo ---------- */
@@ -54,9 +52,9 @@ function weatherWidget() {
   if (!data) return `<button type="button" class="sky sky-cloud empty-sky" data-act="city"><b>${place ? `Météo indisponible (${esc(place.name)})` : 'Ajouter la météo de ta ville'}</b>${ICON.pin}</button>`;
   const { current: c, daily: d } = data, [kind, label] = describe(c.weather_code, c.is_day);
   return `<button type="button" class="sky sky-${c.is_day ? kind : 'night'}" data-act="weather" aria-label="Météo, ${esc(place.name)} : ${Math.round(c.temperature_2m)} degrés, ${label}. Voir le détail">
-    <span class="sky-now"><span><b>${esc(place.name)}</b><strong>${Math.round(c.temperature_2m)}°</strong></span>
-      <span class="sky-side">${weatherIcon(c.weather_code, c.is_day)}<b>${label}</b><small>${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°</small></span></span>
-    <span class="sky-hours">${nextHours(data, 7).slice(1).map(h => `<span><small>${h.hour}</small>${weatherIcon(h.code, h.isDay)}<b>${h.temp}°</b></span>`).join('')}</span></button>`;
+    <span class="sky-top"><b>${esc(place.name)}</b>${weatherIcon(c.weather_code, c.is_day)}</span>
+    <span class="sky-main"><strong>${Math.round(c.temperature_2m)}°</strong><span><b>${label}</b><small>${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°</small></span></span>
+    <span class="sky-hours">${nextHours(data, 4).slice(1).map(h => `<span><small>${h.hour}</small>${weatherIcon(h.code, h.isDay)}<b>${h.temp}°</b></span>`).join('')}</span></button>`;
 }
 
 /* ---------- Agenda ---------- */

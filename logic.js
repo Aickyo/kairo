@@ -35,7 +35,7 @@ const starterAreas = () => [
 ];
 const starterProjects = () => [{ id: 'p-acheter', title: 'À acheter', area: 'd-achats' }, { id: 'p-vendre', title: 'À vendre', area: 'd-achats' }];
 
-// task.home : identifiant d'un domaine ou d'un projet, '' pour la boîte de réception.
+// task.home : identifiant d'un domaine ou d'un projet, '' si elle n'est dans aucune liste.
 export const emptyState = () => ({
   v: 2, name: '', ready: false, areas: starterAreas(), projects: starterProjects(),
   routines: [], tasks: [], done: {}, skips: {}, dismissed: {}, reviews: { day: '', week: '' },
@@ -92,14 +92,15 @@ export function normalize(raw) {
   })).filter(r => r.versions.length);
   // Les données d'avant les domaines (v1) reçoivent ceux de départ.
   const named = list => list.filter(x => isObject(x) && x.id).map(x => ({ ...x, id: text(x.id, 40), title: text(x.title, 200) }));
-  const areas = Array.isArray(raw.areas) ? named(raw.areas).map(({ id, title }) => ({ id, title })) : starterAreas();
+  const areas = Array.isArray(raw.areas) ? named(raw.areas).map(({ id, title, note }) => ({ id, title, ...(note ? { note: text(note, 5000) } : {}) })) : starterAreas();
   const projects = (Array.isArray(raw.projects) ? named(raw.projects) : starterProjects())
-    .map(({ id, title, area, doneOn }) => ({ id, title, area: areas.some(a => a.id === area) ? area : '', ...(isDay(doneOn) ? { doneOn } : {}) }));
+    .map(({ id, title, area, doneOn, note, sections }) => ({ id, title, ...(note ? { note: text(note, 5000) } : {}), ...(Array.isArray(sections) ? { sections: named(sections).map(s => ({ id: s.id, title: s.title })) } : {}), area: areas.some(a => a.id === area) ? area : '', ...(isDay(doneOn) ? { doneOn } : {}) }));
   const homes = new Set([...areas, ...projects].map(x => x.id));
   const tasks = raw.tasks.filter(t => isObject(t) && t.id).map(t => ({
     id: text(t.id, 40), title: text(t.title, 200), note: text(t.note, 5000),
     date: isDay(t.date) ? t.date : null, time: isTime(t.time) ? t.time : '', doneOn: isDay(t.doneOn) ? t.doneOn : null,
     urgent: !!t.urgent, home: homes.has(t.home) ? t.home : '', ...(t.via ? { via: true } : {}),
+    ...(t.section ? { section: text(t.section, 40) } : {}), ...(Array.isArray(t.checks) ? { checks: named(t.checks).map(c => ({ id: c.id, title: c.title, done: !!c.done })) } : {}),
   }));
   const flags = o => Object.fromEntries(Object.entries(isObject(o) ? o : {}).filter(([, v]) => v).map(([k]) => [k, true]));
   const p = raw.place;
@@ -158,7 +159,7 @@ export function occurrences(state, day, today) {
   for (const t of state.tasks) {
     const late = day === today && t.date && t.date < today && (!t.doneOn || t.doneOn === today);
     if (t.date !== day && !late) continue;
-    list.push({ kind: 'task', id: t.id, key: t.id, title: t.title, note: t.note, time: late ? '' : t.time, done: !!t.doneOn, skipped: false, urgent: t.urgent, home: t.home, lateFrom: late ? t.date : null });
+    list.push({ kind: 'task', id: t.id, key: t.id, title: t.title, note: t.note, time: late ? '' : t.time, done: !!t.doneOn, skipped: false, urgent: t.urgent, home: t.home, checks: t.checks, lateFrom: late ? t.date : null });
   }
   return list.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
@@ -245,17 +246,23 @@ export function toggleProject(state, id, today) {
   return true;
 }
 
+// Supprimer une section laisse ses tâches dans le projet.
+export function removeSection(state, project, id) {
+  project.sections = project.sections.filter(s => s.id !== id);
+  for (const t of state.tasks) if (t.home === project.id && t.section === id) delete t.section;
+}
+
 export function homeLabel(state, home) {
   const project = state.projects.find(p => p.id === home);
   return project?.title ?? state.areas.find(a => a.id === home)?.title ?? '';
 }
 
-// Supprimer un contenant ne supprime jamais ses tâches : elles repassent en boîte de réception.
+// Supprimer un contenant ne supprime jamais ses tâches : elles restent dans « Toutes ».
 export function removePlace(state, id) {
   state.areas = state.areas.filter(a => a.id !== id);
   state.projects = state.projects.filter(p => p.id !== id);
   for (const p of state.projects) if (p.area === id) p.area = '';
-  for (const t of state.tasks) if (t.home === id) t.home = '';
+  for (const t of state.tasks) if (t.home === id) { t.home = ''; delete t.section; }
 }
 
 /* ---------- Bilan de la semaine ---------- */

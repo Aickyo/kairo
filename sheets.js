@@ -1,9 +1,10 @@
 // Les feuilles qui montent du bas : ajout, domaines et projets, bilans, météo, eau, agendas.
 import * as L from './logic.js';
 import * as agenda from './agenda.js';
-import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, LISTS } from './store.js';
+import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } from './store.js';
 import * as W from './weather.js';
 import { eventRow } from './parts.js';
+import { homeOptions } from './tasks.js';
 import { agendaStatus, displayToggles, stepper } from './settings.js';
 
 const sheet = $('#sheet');
@@ -44,24 +45,16 @@ export function addHere() {
   if (tab === 'routines') return openEditor({ repeat: true });
   if (tab !== 'tasks') return openEditor({ date: today });
   const home = state.areas.concat(state.projects).some(x => x.id === list) ? list : '';
-  openEditor({ home, urgent: list === 'urgent', date: list === 'today' || list === 'planned' ? today : null });
+  openEditor({ home, urgent: list === 'urgent', date: list === 'today' ? today : null });
 }
 
+const withSection = id => { const t = app.state.tasks.find(x => x.id === id); return { home: t.section ? `${t.home}#${t.section}` : t.home }; };
 export function editItem(kind, id) {
-  if (kind === 'task') return openEditor({ ...app.state.tasks.find(t => t.id === id), kind });
+  if (kind === 'task') return openEditor({ ...app.state.tasks.find(t => t.id === id), kind, ...withSection(id) });
   const r = app.state.routines.find(x => x.id === id);
   if (r.end) return toast('Cette routine est arrêtée.');
   const v = L.currentVersion(r);
   openEditor({ kind, id, repeat: true, title: r.title, note: r.note, days: [...v.days], slots: v.slots.map(s => ({ ...s })) });
-}
-
-function homeSelect(value) {
-  const { areas, projects } = app.state;
-  const option = (x, label) => `<option value="${esc(x.id)}"${x.id === value ? ' selected' : ''}>${esc(label)}</option>`;
-  const loose = projects.filter(p => !p.area);
-  return `<select data-field="home"><option value="">${LISTS.inbox}</option>
-    ${areas.map(a => `<optgroup label="${esc(a.title)}">${option(a, a.title)}${projects.filter(p => p.area === a.id).map(p => option(p, `${a.title} › ${p.title}`)).join('')}</optgroup>`).join('')}
-    ${loose.length ? `<optgroup label="Projets">${loose.map(p => option(p, p.title)).join('')}</optgroup>` : ''}</select>`;
 }
 
 const PRESETS = [['Tous les jours', L.EVERY_DAY], ['En semaine', [1, 2, 3, 4, 5]], ['Week-end', [6, 0]]];
@@ -73,7 +66,7 @@ function renderEditor() {
       <div class="chips">${press(d.date === today, 'date-today', "Aujourd'hui")}${press(d.date === tomorrow, 'date-tomorrow', 'Demain')}${press(!d.date, 'date-none', 'Sans date')}</div>
       <div class="pair"><label><span>Date</span><input type="date" data-field="date" value="${d.date ?? ''}"></label>
         <label><span>Heure (facultatif)</span><input type="time" data-field="time" value="${d.time}"${d.date ? '' : ' disabled'}></label></div></div>
-    <label class="field"><span class="label">Domaine ou projet</span>${homeSelect(d.home)}</label>
+    <label class="field"><span class="label">Domaine ou projet</span><select data-field="home">${homeOptions(d.home)}</select></label>
     <button type="button" class="switch" data-act="urgent" role="switch" aria-checked="${d.urgent}"><span class="c-icon c-urgent">${ICON.urgent}</span>Urgent<i></i></button>`;
   const repeat = `<div class="field"><span class="label">Jours</span>
       <div class="chips">${PRESETS.map(([label, days], i) => press(same(days), 'preset', label, ` data-i="${i}"`)).join('')}</div>
@@ -134,13 +127,13 @@ function saveDraft() {
       if (JSON.stringify([v.days, v.slots]) !== JSON.stringify([d.days, slots])) L.setSchedule(routine, d.days, slots, today);
     } else state.routines.push(L.createRoutine({ title, note, days: d.days, slots, start: today }));
   } else {
-    const values = { title, note, date: d.date || null, time: d.date ? d.time : '', urgent: d.urgent, home: d.home };
+    const values = { title, note, date: d.date || null, time: d.date ? d.time : '', urgent: d.urgent, home: d.home.split('#')[0], section: d.home.split('#')[1] ?? '' };
     const task = state.tasks.find(t => t.id === d.id);
     if (task) Object.assign(task, values); else state.tasks.push({ id: L.uid(), doneOn: null, ...values });
   }
   sheet.close();
   commit();
-  const where = L.homeLabel(state, d.home) || LISTS.inbox;
+  const where = L.homeLabel(state, d.home.split('#')[0]) || NO_LIST.toLowerCase();
   if (!d.id) toast(d.repeat ? 'Routine ajoutée' : `Ajoutée : ${d.date ? L.dayLabel(d.date, today).toLowerCase() : where}`);
 }
 
@@ -183,7 +176,7 @@ function openPlace(values) {
     <input id="p-title" class="big" name="title" value="${esc(place.title)}" placeholder="${isArea ? 'Voyages & loisirs' : 'À acheter'}" aria-label="Nom" maxlength="200" autocomplete="off">
     ${isArea ? '' : `<label class="field"><span class="label">Domaine</span><select name="area"><option value="">Aucun</option>${app.state.areas.map(a => `<option value="${esc(a.id)}"${a.id === place.area ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select></label>`}
     <button class="pill full">Enregistrer<i>${ICON.check}</i></button>
-    ${place.id ? `<div class="chips">${isArea ? `<button type="button" data-act="new-project" data-area="${esc(place.id)}">Nouveau projet</button><button type="button" data-act="hide-area">Masquer</button>` : ''}<button type="button" class="danger" data-act="delete-place">Supprimer le ${name}</button></div><p class="hint">Ses tâches ne sont pas perdues : elles passent dans la boîte de réception.</p>` : ''}</form>`);
+    ${place.id ? `<div class="chips">${isArea ? `<button type="button" data-act="new-project" data-area="${esc(place.id)}">Nouveau projet</button><button type="button" data-act="hide-area">Masquer</button>` : ''}<button type="button" class="danger" data-act="delete-place">Supprimer le ${name}</button></div><p class="hint">Ses tâches ne sont pas perdues : elles restent dans « Toutes ».</p>` : ''}</form>`);
   if (!place.id) $('#p-title').focus();
 }
 function savePlace(data) {
@@ -194,6 +187,24 @@ function savePlace(data) {
   const found = pool.find(x => x.id === place.id);
   if (found) Object.assign(found, values);
   else { const id = L.uid(); pool.push({ id, ...values }); app.list = id; }
+  sheet.close();
+  commit();
+}
+
+function openSection(id = '') {
+  const project = app.state.projects.find(p => p.id === app.list), found = project.sections?.find(x => x.id === id);
+  sectionId = id;
+  openSheet(`<form method="dialog" id="section">${sheetHead(found ? 'Modifier la section' : 'Nouvelle section')}
+    <input id="s-title" class="big" name="title" value="${esc(found?.title)}" placeholder="IKEA, À la maison…" aria-label="Nom de la section" maxlength="200" autocomplete="off">
+    <button class="pill full">Enregistrer<i>${ICON.check}</i></button>
+    ${found ? '<div class="chips"><button type="button" class="danger" data-act="delete-section">Supprimer la section</button></div><p class="hint">Ses tâches restent dans le projet.</p>' : ''}</form>`);
+  if (!found) $('#s-title').focus();
+}
+let sectionId = '';
+function saveSection(title) {
+  if (!title) return problem('Donne un nom pour enregistrer.', '#s-title');
+  const project = app.state.projects.find(p => p.id === app.list), found = project.sections?.find(x => x.id === sectionId);
+  if (found) found.title = title; else (project.sections ??= []).push({ id: L.uid(), title });
   sheet.close();
   commit();
 }
@@ -449,6 +460,15 @@ export const SHEET_ACTIONS = {
     toast(`« ${place.title} » supprimé`, undoTo(before));
   },
 
+  'new-section': () => openSection(),
+  'edit-section': el => openSection(el.dataset.section),
+  'delete-section': () => {
+    const before = snapshot(), project = app.state.projects.find(p => p.id === app.list);
+    L.removeSection(app.state, project, sectionId);
+    sheet.close();
+    commit();
+    toast('Section supprimée', undoTo(before));
+  },
   'review-day': openDayReview,
   'review-week': openWeekReview,
   'rv-move': el => { app.state.tasks.find(t => t.id === el.dataset.id).date = L.addDays(app.today, 1); commit(); },
@@ -515,6 +535,7 @@ sheet.addEventListener('submit', e => {
   const data = new FormData(e.target);
   if (e.target.id === 'editor') return saveDraft();
   if (e.target.id === 'place') return savePlace(data);
+  if (e.target.id === 'section') return saveSection(String(data.get('title')).trim());
   if (e.target.id === 'evening') return addTomorrow(String(data.get('next')).trim());
   if (e.target.id === 'city') return findCity(String(data.get('q')).trim());
   if (e.target.id === 'agenda') return saveAgenda(String(data.get('key')).trim());
