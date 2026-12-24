@@ -14,7 +14,7 @@ export const stepper = (key, label, value, by) => `<div class="set-row"><span>${
 export const displayToggles = () => {
   const { areas } = app.state;
   return { lists: Object.entries(LISTS).map(([id, label]) => show(`list:${id}`, label)).join(''), areas: areas.map(a => show(`area:${a.id}`, esc(a.title))).join(''),
-    details: show('counts', 'Nombre de tâches') + show('details', 'Dates, projets et notes sous les tâches') + show('done-projects', 'Projets terminés') };
+    details: show('counts', 'Nombre de tâches sur les cartes') + show('details', 'Dates, projets et notes sous les tâches') + show('done-projects', 'Projets terminés') };
 };
 
 export function agendaStatus() {

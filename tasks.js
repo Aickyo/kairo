@@ -11,8 +11,6 @@ function taskRow(t, { date = true, place = true } = {}) {
   return row({ ...t, kind: 'task', key: t.id, done: !!t.doneOn }, { sub: place ? esc(L.homeLabel(app.state, t.home)) : '', aside: date && label ? (late ? `<em>${label}</em>` : `${label}${t.time ? ` ${t.time}` : ''}`) : t.time });
 }
 
-const count = n => (app.state.hide.counts ? '' : `<span class="n">${n || ''}</span>`);
-const openIn = id => L.tasksIn(app.state, id, app.today).length;
 
 // Chaque domaine a sa couleur, que reprennent ses projets, leurs ronds et leurs sections.
 const TINTS = ['#5cc8f2', '#ffb347', '#f2789f', '#b39bff', '#6fcf97', '#f2cf66'];
@@ -24,7 +22,7 @@ function ring(p, big = false) {
 }
 function projectRow(p) {
   const s = L.projectStatus(app.state, p);
-  return `<li class="project${s.complete ? ' complete' : ''}" style="${tint(p.area)}" data-k="p-${esc(p.id)}" data-drop="project:${esc(p.id)}" data-id="${esc(p.id)}">${ring(p)}<button type="button" class="place" data-act="open" data-list="${esc(p.id)}"><b>${esc(p.title)}</b>${count(s.open)}</button></li>`;
+  return `<li class="project${s.complete ? ' complete' : ''}" style="${tint(p.area)}" data-k="p-${esc(p.id)}" data-drop="project:${esc(p.id)}" data-id="${esc(p.id)}">${ring(p)}<button type="button" class="place" data-act="open" data-list="${esc(p.id)}"><b>${esc(p.title)}</b></button></li>`;
 }
 const visible = projects => projects.filter(p => !app.state.hide['done-projects'] || !L.projectStatus(app.state, p).complete);
 
@@ -54,8 +52,7 @@ function placesBody() {
   const area = a => {
     if (hide[`area:${a.id}`]) return '';
     const projects = visible(state.projects.filter(p => p.area === a.id)), open = !!closed[`open:${a.id}`];
-    const total = projects.reduce((n, p) => n + openIn(p.id), openIn(a.id));
-    return `<li class="area" style="${tint(a.id)}"><div class="area-head" data-k="a-${esc(a.id)}" data-drop="area:${esc(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><i class="mark"></i><b>${esc(a.title)}</b>${open && projects.length ? '' : count(total)}</button>
+    return `<li class="area" style="${tint(a.id)}"><div class="area-head" data-k="a-${esc(a.id)}" data-drop="area:${esc(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><i class="mark"></i><b>${esc(a.title)}</b></button>
       ${projects.length ? `<button type="button" class="chevron" data-act="fold" data-key="open:${esc(a.id)}" aria-expanded="${open}" aria-label="${open ? 'Replier' : 'Déplier'} ${esc(a.title)}">${ICON.down}</button>` : '<span class="chevron"></span>'}</div>
       ${open || !projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(a.id)}">${projects.map(projectRow).join('')}</ul>` : ''}</li>`;
   };
@@ -159,7 +156,7 @@ function card() {
       <div class="pair"><input id="e-date" type="date" value="${d.date ?? ''}" aria-label="Date"><input id="e-time" type="time" value="${d.time}" aria-label="Heure"${d.date ? '' : ' disabled'}></div></div>` : ''}
     <div class="edit-tools">${tool('e-when', 'planned', 'Date et heure', d.date)}${d.date ? `<button type="button" class="edit-date" data-act="e-when">${esc(L.dayLabel(d.date, today))}${d.time ? ` ${d.time}` : ''}</button>` : ''}${tool('e-add-check', 'steps', 'Ajouter une étape', d.checks.length)}${tool('e-urgent', 'flag', 'Urgent', d.urgent)}
       <label class="tool${d.home ? ' on' : ''}">${ICON.folder}<select id="e-home" aria-label="Déplacer vers">${homeOptions(d.section ? `${d.home}#${d.section}` : d.home)}</select></label>
-      ${tool('e-delete', 'trash', d.id ? 'Supprimer' : 'Abandonner')}<button type="button" class="edit-ok" data-act="e-done" aria-label="Terminer la saisie">${ICON.check}</button></div></li>`;
+      <button type="button" class="edit-ok" data-act="e-done" aria-label="Terminer la saisie">${ICON.check}</button></div></li>`;
 }
 
 // home et section : où la ranger ; after : la tâche sous laquelle elle se place, sinon en tête de liste.
@@ -227,11 +224,6 @@ export const EDIT_ACTIONS = {
   'e-add-check': () => addCheck(edit.checks.length),
   'e-check': redraw(el => { const c = edit.checks[el.dataset.i]; c.done = !c.done; }),
   'e-check-del': redraw(el => { edit.checks.splice(Number(el.dataset.i), 1); }),
-  'e-delete': () => {
-    const { id } = edit;
-    edit = null;
-    if (id) removeTask(id); else app.render();
-  },
 };
 function addCheck(at) {
   const c = { id: L.uid(), title: '', done: false };
