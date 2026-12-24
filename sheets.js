@@ -367,6 +367,30 @@ function dropWeight(day) {
   openWeight();
   toast('Pesée retirée', undoTo(before));
 }
+function openNight() {
+  const { state, today } = app, days = Object.keys(state.nights).filter(d => d <= today).sort().reverse(), night = state.nights[today] ?? state.nights[days[0]] ?? { bed: '23:00', up: '07:15' };
+  openSheet(`<form method="dialog" id="night">${sheetHead('Ma nuit')}
+    <strong class="huge night-long">${L.duration(L.asleep(night))}</strong>
+    <div class="pair"><label><span>Coucher</span><input type="time" name="bed" value="${night.bed}" required></label><label><span>Lever</span><input type="time" name="up" value="${night.up}" required></label></div>
+    <button class="pill full">Enregistrer cette nuit<i>${ICON.check}</i></button>
+    ${days.length ? `<div class="set-box">${days.slice(0, 5).map(d => `<div class="set-row"><span>${L.dayLabel(d, today)}</span><b>${L.duration(L.asleep(state.nights[d]))}</b><button type="button" class="round" data-act="night-drop" data-day="${d}" aria-label="Retirer la nuit : ${L.dayLabel(d, today).toLowerCase()}">${ICON.trash}</button></div>`).join('')}</div>` : ''}</form>`);
+}
+function saveNight(bed, up) {
+  const night = { bed, up }, before = snapshot();
+  if (!/^\d\d:\d\d$/.test(bed) || !/^\d\d:\d\d$/.test(up) || !L.asleep(night)) return problem('Vérifie tes heures de coucher et de lever.', '#night [name=bed]');
+  app.state.nights[app.today] = night;
+  S.choose('nights');
+  sheet.close();
+  commit();
+  toast(`${L.duration(L.asleep(night))} de sommeil`, undoTo(before));
+}
+function dropNight(day) {
+  const before = snapshot();
+  delete app.state.nights[day];
+  commit();
+  openNight();
+  toast('Nuit retirée', undoTo(before));
+}
 function openStepsGuide() {
   const step = (title, text) => `<li><b>${title}</b><p>${text}</p></li>`;
   openSheet(`<div class="sheet-body">${sheetHead('Préparer mon raccourci')}
@@ -561,7 +585,7 @@ export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
   display: openDisplay, calendars: openCalendars,
-  'health-more': () => ({ weights: openWeight, water: openWater }[S.current()] ?? openSteps)(), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
+  'health-more': () => ({ nights: openNight, weights: openWeight, water: openWater }[S.current()] ?? openSteps)(), night: openNight, 'night-drop': el => dropNight(el.dataset.day), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
   'steps-guide': openStepsGuide, 'steps-paste': pasteSteps, 'steps-update': () => (/iPhone|iPad/.test(navigator.userAgent) ? S.runShortcut() : pasteSteps()),
   water: openWater, weather: openWeather, trains: openTrains, 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
@@ -649,6 +673,7 @@ export const SHEET_ACTIONS = {
 };
 
 sheet.addEventListener('input', e => {
+  if (e.target.closest('#night')) { const f = $('#night').elements, n = f.bed.value && f.up.value ? L.asleep({ bed: f.bed.value, up: f.up.value }) : null; $('.night-long').textContent = n ? L.duration(n) : '–'; return; }
   const { field, slot } = e.target.dataset;
   if (slot) { draft.slots[slot].time = e.target.value; draft.touched = true; }
   if (!field) return;
@@ -686,6 +711,7 @@ sheet.addEventListener('submit', e => {
   if (e.target.id === 'evening') return addTomorrow(String(data.get('next')).trim());
   if (e.target.id === 'city') return findCity(String(data.get('q')).trim());
   if (e.target.id === 'train-key') return saveTrainKey(String(data.get('key')).trim());
+  if (e.target.id === 'night') return saveNight(String(data.get('bed')), String(data.get('up')));
   if (e.target.id === 'weight') return saveWeight(String(data.get('kg')));
   if (e.target.id === 'steps-paste') { addSteps(String(data.get('text'))); return; }
   if (e.target.id === 'agenda') return saveAgenda(String(data.get('key')).trim());

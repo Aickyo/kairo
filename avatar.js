@@ -74,6 +74,8 @@ export async function createAvatar(calm) {
   for (const end of ['pointerup', 'pointercancel']) canvas.addEventListener(end, () => { finger = null; });
   canvas.addEventListener('keydown', e => { const by = { ArrowLeft: -.3, ArrowRight: .3 }[e.key]; if (by) { turn += by; e.preventDefault(); } });
 
+  // La place libre sous l'anneau sert à descendre le bonhomme ; renvoie de combien, en pixels.
+  let low = 0;
   function fit() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
@@ -81,7 +83,12 @@ export async function createAvatar(calm) {
     camera.aspect = w / h;
     camera.position.set(0, 1.3, Math.max(4.75, 1.42 / (2 * Math.tan(13 * Math.PI / 180) * camera.aspect) + .5));
     camera.lookAt(0, .81, 0);
+    camera.clearViewOffset();
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+    const free = (new THREE.Vector3(0, 0, .69).project(camera).y + 1) / 2 * h;
+    low = Math.max(0, Math.round((free - 8) * .65));
+    camera.setViewOffset(w, h, 0, -low, w, h);
     renderer.render(scene, camera);
   }
   new ResizeObserver(fit).observe(canvas);
@@ -111,6 +118,7 @@ export async function createAvatar(calm) {
 
   return {
     canvas, start,
+    drop() { fit(); return low; },
     light(front, back) { main.color.set(front); rim.color.set(back); },
     // part : 1 quand l'objectif est atteint. Il attend, marche, accélère, puis fête l'objectif.
     set(part) { goal = Math.min(1, part); play(part >= 1 ? 'victoire' : part >= .8 ? 'vite' : part >= .25 ? 'marche' : 'repos'); },

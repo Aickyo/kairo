@@ -43,6 +43,7 @@ export const emptyState = () => ({
   place: null, // ville de la météo : { name, lat, lon }
   steps: {}, stepGoal: 10000, stepsAt: 0, // pas par jour, objectif, moment du dernier relevé
   walks: {}, walkGoal: 0, weights: {}, // kilomètres et kilos, par jour ; walkGoal à 0 : pas d'objectif
+  nights: {}, sleepGoal: 480, // { bed, up } rangé au jour du lever ; objectif en minutes
   hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
 });
 
@@ -71,6 +72,7 @@ export function nextDrink(state, day, time) {
 }
 export function setWater(state, key, by) {
   if (key === 'stepGoal') state.stepGoal = clamp(state.stepGoal + by, 1000, 50000, 10000);
+  else if (key === 'sleepGoal') state.sleepGoal = clamp(state.sleepGoal + by, 240, 720, 480);
   else if (key === 'walkGoal') state.walkGoal = clamp(state.walkGoal + by, 0, 100, 0);
   else if (key === 'waterGoal') state.waterGoal = clamp(state.waterGoal + by, 250, 6000, 1500);
   else state.waterGlass = clamp(state.waterGlass + by, 50, 1000, 250);
@@ -123,8 +125,23 @@ export function normalize(raw) {
     stepGoal: clamp(raw.stepGoal, 1000, 50000, 10000), stepsAt: Number.isFinite(raw.stepsAt) && raw.stepsAt > 0 ? raw.stepsAt : 0,
     walks: measures(raw.walks, 0, 300, 2), walkGoal: clamp(raw.walkGoal, 0, 100, 0), weights: measures(raw.weights, 20, 400, 1),
     place: isObject(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: text(p.name, 80), lat: p.lat, lon: p.lon } : null,
+    nights: Object.fromEntries(Object.entries(isObject(raw.nights) ? raw.nights : {}).filter(([d, n]) => isDay(d) && isTime(n?.bed) && isTime(n.up) && asleep(n)).map(([d, n]) => [d, { bed: n.bed, up: n.up }])),
+    sleepGoal: clamp(raw.sleepGoal, 240, 720, 480),
     hide: flags(raw.hide), closed: flags(raw.closed),
   };
+}
+
+// Durée d'une nuit en minutes ; null au-delà de 16 h, signe d'une heure mal saisie.
+export function asleep({ bed, up }) {
+  const n = (toMinutes(up) - toMinutes(bed) + 1440) % 1440;
+  return n > 0 && n <= 960 ? n : null;
+}
+export const sleeps = state => Object.fromEntries(Object.entries(state.nights).map(([day, night]) => [day, asleep(night)]));
+export const duration = min => `${Math.floor(min / 60)} h${min % 60 ? ` ${pad(min % 60)}` : ''}`;
+// Heure moyenne de coucher sur 7 nuits. On compte depuis midi : 23:30 et 00:30 donnent bien minuit.
+export function bedtime(state, today) {
+  const list = Array.from({ length: 7 }, (_, i) => state.nights[addDays(today, -i)]).filter(Boolean).map(n => (toMinutes(n.bed) + 720) % 1440);
+  return list.length ? toTime((Math.round(list.reduce((a, b) => a + b, 0) / list.length / 5) * 5 + 720) % 1440) : null;
 }
 
 // Résumé d'une mesure quotidienne. La journée en cours fausserait la moyenne : elle n'y compte pas.

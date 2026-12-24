@@ -1,4 +1,4 @@
-// L'onglet Santé : le bonhomme en 3D et, autour de lui, les pas, le poids, l'eau et la distance.
+// L'onglet Santé : le bonhomme en 3D et, autour de lui, les pas, le poids, l'eau, la distance et le sommeil.
 // Une app web ne peut pas lire Santé : un raccourci copie le relevé, Kairo le colle. Le poids se note à la main, l'eau est celle de l'accueil. Tout reste sur l'appareil.
 import * as L from './logic.js';
 import { app, $, commit, toast, ICON } from './store.js';
@@ -11,7 +11,8 @@ export const kilos = n => n.toLocaleString('fr-FR', { minimumFractionDigits: 1, 
 export const decimal = n => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
 export const changeLabel = ({ since, by }) => `${by > 0 ? '+' : by < 0 ? '−' : ''}${by ? `${kilos(Math.abs(by))} kg` : 'Stable'} depuis ${since === L.addDays(app.today, -1) ? 'hier' : `le ${L.dayLabel(since, app.today).replace(/^\S+ /, '')}`}`;
 
-const MEASURES = { steps: ['Pas', 'footsteps', '#7df0d0', 7], weights: ['Poids', 'scale', '#ff8fc4', 30], water: ['Eau', 'drop', '#5cbcff', 7], walks: ['Distance', 'pin', '#b98cff', 7] };
+const MEASURES = { nights: ['Sommeil', 'moon', '#ffd27a', 7], steps: ['Pas', 'footsteps', '#7df0d0', 7], weights: ['Poids', 'scale', '#ff8fc4', 30], water: ['Eau', 'drop', '#5cbcff', 7], walks: ['Distance', 'pin', '#b98cff', 7] };
+const valuesOf = m => (m === 'nights' ? L.sleeps(app.state) : app.state[m]);
 const water = () => app.state.water[app.today] ?? 0;
 let picked = null, shown = null, tall = 0; // rien de choisi à l'arrivée ; shown et tall : mesure et hauteur du rendu précédent
 // La distance n'apparaît qu'une fois lue ; chaque mesure se masque dans les réglages.
@@ -35,13 +36,14 @@ const readLine = () => {
 
 function bubble(m) {
   const [name, icon, color] = MEASURES[m], { steps, walks } = app.state, kg = L.lastWeight(app.state, app.today)?.kg;
-  const value = { steps: steps[app.today] === undefined ? '–' : count(steps[app.today]), weights: kg === undefined ? 'Ajouter' : `${kilos(kg)} kg`, walks: walks[app.today] === undefined ? '–' : `${decimal(walks[app.today])} km`, water: `${count(water())} ml` }[m];
+  const night = app.state.nights[app.today], slept = night ? L.asleep(night) : 0, never = m === 'weights' ? kg === undefined : m === 'nights' && !Object.keys(app.state.nights).length;
+  const value = { nights: night ? L.duration(slept) : never ? 'Ajouter' : 'À noter', steps: steps[app.today] === undefined ? '–' : count(steps[app.today]), weights: kg === undefined ? 'Ajouter' : `${kilos(kg)} kg`, walks: walks[app.today] === undefined ? '–' : `${decimal(walks[app.today])} km`, water: `${count(water())} ml` }[m];
   // La bulle se remplit jusqu'à l'objectif ; le poids n'en a pas, la distance seulement si on lui en donne un.
-  const part = Math.min(100, Math.round(({ steps: (steps[app.today] ?? 0) / app.state.stepGoal, water: water() / app.state.waterGoal, walks: app.state.walkGoal ? (walks[app.today] ?? 0) / app.state.walkGoal : 0 }[m] ?? 0) * 100));
+  const part = Math.min(100, Math.round(({ nights: slept / app.state.sleepGoal, steps: (steps[app.today] ?? 0) / app.state.stepGoal, water: water() / app.state.waterGoal, walks: app.state.walkGoal ? (walks[app.today] ?? 0) / app.state.walkGoal : 0 }[m] ?? 0) * 100));
   const fill = m === 'weights' ? '' : `<i data-fill="${m}" style="--p:${part}%"></i>`;
   // Le flottement reprend où il en était d'un rendu à l'autre.
-  const phase = Math.round(performance.now() + { steps: 0, weights: 4000, water: 2500, walks: 7000 }[m]) % 10000;
-  return `<button type="button" class="bubble at-${m}${part === 100 ? ' full' : ''}" data-act="${m === 'weights' && kg === undefined ? 'weight' : 'health-pick'}" data-m="${m}" aria-pressed="${m === current()}" style="--c:${color};animation-delay:-${phase}ms">${fill}<small>${ICON[icon]}${name}</small><b${m === 'steps' && current() !== 'steps' ? ' id="steps-count"' : ''}>${value}</b></button>`;
+  const phase = Math.round(performance.now() + { nights: 5500, steps: 0, weights: 4000, water: 2500, walks: 7000 }[m]) % 10000;
+  return `<button type="button" class="bubble at-${m}${part === 100 ? ' full' : ''}" data-act="${never ? (m === 'nights' ? 'night' : 'weight') : 'health-pick'}" data-m="${m}" aria-pressed="${m === current()}" style="--c:${color};animation-delay:-${phase}ms">${fill}<small>${ICON[icon]}${name}</small><b${m === 'steps' && current() !== 'steps' ? ' id="steps-count"' : ''}>${value}</b></button>`;
 }
 export function spark(m) {
   const [, , color, length] = MEASURES[m], points = L.curve(app.state[m], app.today, length);
@@ -51,20 +53,21 @@ export function spark(m) {
 }
 // Sept jours en barres : pleine couleur quand l'objectif est atteint.
 function week(m, goal) {
-  const values = app.state[m], { days } = L.stats(values, app.today), top = Math.max(goal, ...days.map(d => values[d] ?? 0)) || 1;
-  const say = n => (n === undefined ? 'pas de mesure' : m === 'walks' ? `${decimal(n)} km` : m === 'water' ? `${count(n)} ml` : `${count(n)} pas`);
+  const values = valuesOf(m), { days } = L.stats(values, app.today), top = Math.max(goal, ...days.map(d => values[d] ?? 0)) || 1;
+  const say = n => (n === undefined ? 'pas de mesure' : m === 'nights' ? L.duration(n) : m === 'walks' ? `${decimal(n)} km` : m === 'water' ? `${count(n)} ml` : `${count(n)} pas`);
   return `<div class="step-bars week" role="img" aria-label="${days.map(d => `${L.dayLabel(d, app.today)} : ${say(values[d])}`).join(', ')}" style="--c:${MEASURES[m][2]};--goal:${goal / top * 100}%">${days.map(d => `<div class="${(values[d] ?? 0) >= goal ? 'won' : ''}${d === app.today ? ' now' : ''}"><p${goal ? '' : ' class="free"'}><i style="height:${(values[d] ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)][0].toUpperCase()}</span></div>`).join('')}</div>`;
 }
 // Trois chiffres utiles par mesure.
 function facts(m) {
-  const { stepGoal, waterGoal, walkGoal, waterGlass, weights } = app.state, goal = { steps: stepGoal, water: waterGoal, walks: walkGoal }[m];
+  const { stepGoal, waterGoal, walkGoal, waterGlass, weights } = app.state, goal = { nights: app.state.sleepGoal, steps: stepGoal, water: waterGoal, walks: walkGoal }[m];
   if (m === 'weights') {
     const from = L.addDays(app.today, -30), list = Object.keys(weights).filter(d => d >= from && d <= app.today).map(d => weights[d]), change = L.weightChange(app.state, app.today);
     if (!list.length) return [];
     return [['Sur 30 jours', !change ? '–' : change.by ? `${change.by > 0 ? '+' : '−'}${kilos(Math.abs(change.by))} kg` : 'Stable'], ['Plus bas', `${kilos(Math.min(...list))} kg`], ['Plus haut', `${kilos(Math.max(...list))} kg`]];
   }
-  const s = L.stats(app.state[m], app.today, goal), mean = s.mean === null ? null : m === 'steps' ? Math.round(s.mean) : m === 'water' ? Math.round(s.mean / 10) * 10 : s.mean;
-  const average = [`Moyenne${s.trend ? ` <em>${s.trend > 0 ? '+' : '−'}${Math.abs(s.trend)} %</em>` : ''}`, mean === null ? '–' : m === 'steps' ? count(mean) : m === 'water' ? `${count(mean)} ml` : `${decimal(mean)} km`], wins = ['Objectif atteint', `${s.wins} jour${s.wins > 1 ? 's' : ''} sur 7`];
+  const s = L.stats(valuesOf(m), app.today, goal), mean = s.mean === null ? null : m === 'steps' || m === 'nights' ? Math.round(s.mean) : m === 'water' ? Math.round(s.mean / 10) * 10 : s.mean;
+  const average = [`Moyenne${s.trend ? ` <em>${s.trend > 0 ? '+' : '−'}${Math.abs(s.trend)} %</em>` : ''}`, mean === null ? '–' : m === 'nights' ? L.duration(mean) : m === 'steps' ? count(mean) : m === 'water' ? `${count(mean)} ml` : `${decimal(mean)} km`], wins = ['Objectif atteint', `${s.wins} jour${s.wins > 1 ? 's' : ''} sur 7`];
+  if (m === 'nights') return [average, ['Coucher moyen', L.bedtime(app.state, app.today) ?? '–'], wins];
   if (m === 'steps') return [average, ['Record', s.best === null ? '–' : count(s.best)], wins];
   const left = Math.ceil((waterGoal - water()) / waterGlass);
   if (m === 'water') return [average, ['Encore à boire', left > 0 ? `${left} verre${left > 1 ? 's' : ''}` : 'Rien'], wins];
@@ -75,6 +78,8 @@ const factsRow = m => `<dl class="facts">${facts(m).map(([name, value]) => `<div
 function details(m) {
   const { steps, stepGoal, stepsAt, walks } = app.state, n = steps[app.today], last = L.lastWeight(app.state, app.today);
   if (m === 'weights') return { value: last ? `${kilos(last.kg)} kg` : '–', text: last ? `Pesée : ${L.dayLabel(last.day, app.today).toLowerCase()}` : 'Note ta première pesée' };
+  const night = app.state.nights[app.today];
+  if (m === 'nights') return { value: night ? L.duration(L.asleep(night)) : '–', text: night ? `De ${night.bed} à ${night.up}` : 'Nuit pas encore notée' };
   if (m === 'water') return { value: `${count(water())} ml`, text: water() >= app.state.waterGoal ? 'Objectif atteint' : `sur ${count(app.state.waterGoal)} ml` };
   if (m === 'walks') return { value: walks[app.today] === undefined ? '–' : `${decimal(walks[app.today])} km`, text: !app.state.walkGoal ? "à pied aujourd'hui" : walks[app.today] >= app.state.walkGoal ? 'Objectif atteint' : `sur ${app.state.walkGoal} km` };
   return { value: n === undefined ? '–' : count(n), text: n >= stepGoal ? 'Objectif atteint' : `sur ${count(stepGoal)} pas` };
@@ -89,12 +94,12 @@ export function viewHealth() {
   const note = failed ? `<div class="stage-note"><p>Ton bonhomme n'a pas pu se charger.</p>${button('avatar-retry', 'Réessayer')}</div>` : avatar ? '' : '<div class="stage-note"><p>Ton bonhomme arrive…</p></div>';
   // Les pas : une seule commande. Discrète une fois le raccourci prêt, elle devient « Ajouter mes pas » au retour du raccourci.
   const wait = m === 'steps' && waiting(), first = m === 'steps' && !stepsAt && !wait;
-  const actions = m === 'weights' ? button('weight', 'Noter mon poids', true) : m === 'water' ? drinks() : wait ? button('steps-paste', 'Ajouter mes pas', true) : first ? button('steps-guide', 'Préparer', true) + button('steps-update', 'Lire mes pas') : '';
+  const actions = m === 'nights' ? button('night', app.state.nights[app.today] ? 'Modifier ma nuit' : 'Noter ma nuit', true) : m === 'weights' ? button('weight', 'Noter mon poids', true) : m === 'water' ? drinks() : wait ? button('steps-paste', 'Ajouter mes pas', true) : first ? button('steps-guide', 'Préparer', true) + button('steps-update', 'Lire mes pas') : '';
   const foot = m === 'steps' && !wait && !first ? `<button type="button" class="update" data-act="steps-update" aria-label="Mettre à jour mes pas. ${readLine()}">${ICON.sync}<b>Mettre à jour</b>${readWhen()}</button>` : wait ? 'Touche ce bouton, puis « Coller » si ton iPhone le demande' : m === 'steps' || m === 'walks' ? readLine() : visible().length ? '' : 'Choisis tes mesures dans les réglages.';
   return `<div class="narrow steps-page${turn}${m ? ' picked' : ''}">${head('', 'Santé')}
     <div class="stage">${note}${visible().map(bubble).join('')}</div>
     ${m ? `<div class="measure"><button type="button" class="steps-now" data-act="health-more" aria-label="${MEASURES[m][0]} : ${d.value === '–' ? 'pas encore de mesure' : d.value}, ${d.text}. Voir le détail"><b${m === 'steps' ? ' id="steps-count"' : ''}>${d.value}</b><span>${d.text}</span></button>
-    ${m === 'weights' ? spark(m) : week(m, { steps: app.state.stepGoal, water: app.state.waterGoal, walks: app.state.walkGoal }[m])}${factsRow(m)}</div>` : ''}${actions ? `<div class="steps-do">${actions}</div>` : ''}
+    ${m === 'weights' ? spark(m) : week(m, { nights: app.state.sleepGoal, steps: app.state.stepGoal, water: app.state.waterGoal, walks: app.state.walkGoal }[m])}${factsRow(m)}</div>` : ''}${actions ? `<div class="steps-do">${actions}</div>` : ''}
     <div class="hint">${foot}</div></div>`;
 }
 
@@ -106,8 +111,10 @@ export function placeAvatar() {
   light();
   if (!avatar) return void load();
   if (!stage.contains(avatar.canvas)) stage.prepend(avatar.canvas);
-  // L'anneau suit la mesure regardée : l'eau, sinon les pas. Le poids n'a pas d'objectif, il se vide.
-  avatar.set({ weights: 0, water: water() / app.state.waterGoal }[current()] ?? (app.state.steps[app.today] ?? 0) / app.state.stepGoal);
+  stage.style.setProperty('--drop', `${Math.round(avatar.drop() * .8)}px`); // les bulles le suivent
+  // L'anneau suit la mesure regardée : l'eau, la nuit, sinon les pas. Le poids n'a pas d'objectif, il se vide.
+  const night = app.state.nights[app.today];
+  avatar.set({ weights: 0, nights: night ? L.asleep(night) / app.state.sleepGoal : 0, water: water() / app.state.waterGoal }[current()] ?? (app.state.steps[app.today] ?? 0) / app.state.stepGoal);
   avatar.start();
 }
 // Fond (centre, bord) et lumières (principale, contour) selon le moment de la journée.
@@ -150,7 +157,7 @@ export function takeSteps(text) {
   const { days, walks, why } = L.readSteps(text, app.today), before = app.state.steps[app.today] ?? 0;
   if (why) return why;
   setWait(false);
-  if (['weights', 'water'].includes(current())) choose('steps');
+  if (['weights', 'water', 'nights'].includes(current())) choose('steps');
   L.keepSteps(app.state, { days, walks }, app.today, Date.now());
   commit();
   const now = app.state.steps[app.today];
