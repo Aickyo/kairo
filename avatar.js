@@ -24,7 +24,7 @@ export async function createAvatar(calm) {
   Object.assign(main.shadow.camera, { left: -1.2, right: 1.2, top: 2.2, bottom: -.6 });
   main.shadow.bias = -.0006;
   main.shadow.normalBias = .02;
-  light(0xc9c2ff, 1.2, -2.5, 2, -2.2);
+  const rim = light(0xc9c2ff, 1.2, -2.5, 2, -2.2);
   light(0xfff0e0, .7, 2.8, 1.2, -2);
 
   // Le sol et l'anneau, qui se remplit depuis l'avant.
@@ -111,6 +111,7 @@ export async function createAvatar(calm) {
 
   return {
     canvas, start,
+    light(front, back) { main.color.set(front); rim.color.set(back); },
     // part : 1 quand l'objectif est atteint. Il attend, marche, accélère, puis fête l'objectif.
     set(part) { goal = Math.min(1, part); play(part >= 1 ? 'victoire' : part >= .8 ? 'vite' : part >= .25 ? 'marche' : 'repos'); },
   };

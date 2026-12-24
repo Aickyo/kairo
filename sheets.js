@@ -332,7 +332,7 @@ function openSteps() {
     <div class="lead">${mean === null ? '<p>Tes jours apparaîtront après ton premier relevé.</p>' : `<strong class="huge">${show(mean)}</strong><p>${walk ? 'km' : 'pas'} par jour en moyenne, sans compter aujourd'hui</p>`}</div>
     <div class="step-bars${walk ? ' walk' : ''}" role="img" aria-label="${days.map(d => `${L.dayLabel(d, today)} : ${values[d] === undefined ? 'pas de relevé' : `${show(values[d])} ${walk ? 'km' : 'pas'}`}`).join(', ')}" style="--goal:${state.stepGoal / top * 100}%">
       ${days.map(d => { const n = values[d]; return `<div class="${!walk && n >= state.stepGoal ? 'won' : ''}${d === today ? ' now' : ''}"><small>${n === undefined ? '–' : show(n)}</small><p><i style="height:${(n ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)].slice(0, 3)}</span></div>`; }).join('')}</div>
-    <div class="set-box">${walk ? '' : stepper('stepGoal', 'Objectif par jour', S.count(state.stepGoal), 500)}<button type="button" class="set-row" data-act="steps-guide"><span>Raccourci de l'iPhone</span>${ICON.next}</button></div></div>`, openSteps);
+    <div class="set-box">${walk ? stepper('walkGoal', 'Objectif par jour', state.walkGoal ? `${state.walkGoal} km` : 'Aucun', 1) : stepper('stepGoal', 'Objectif par jour', S.count(state.stepGoal), 500)}<button type="button" class="set-row" data-act="steps-guide"><span>Raccourci de l'iPhone</span>${ICON.next}</button></div></div>`, openSteps);
 }
 function openWeight() {
   const { state, today } = app, last = L.lastWeight(state, today), change = L.weightChange(state, today);

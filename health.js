@@ -32,10 +32,12 @@ const readLine = () => {
 function bubble(m) {
   const [name, icon, color] = MEASURES[m], { steps, walks } = app.state, kg = L.lastWeight(app.state, app.today)?.kg;
   const value = { steps: steps[app.today] === undefined ? '–' : count(steps[app.today]), weights: kg === undefined ? 'Ajouter' : `${kilos(kg)} kg`, walks: walks[app.today] === undefined ? '–' : `${decimal(walks[app.today])} km`, water: `${count(water())} ml` }[m];
-  const fill = m === 'water' ? `<i data-fill="drops" style="--p:${Math.min(100, Math.round(water() / app.state.waterGoal * 100))}%"></i>` : '';
+  // La bulle se remplit jusqu'à l'objectif ; le poids n'en a pas, la distance seulement si on lui en donne un.
+  const part = Math.min(100, Math.round(({ steps: (steps[app.today] ?? 0) / app.state.stepGoal, water: water() / app.state.waterGoal, walks: app.state.walkGoal ? (walks[app.today] ?? 0) / app.state.walkGoal : 0 }[m] ?? 0) * 100));
+  const fill = m === 'weights' ? '' : `<i data-fill="${m}" style="--p:${part}%"></i>`;
   // Le flottement reprend où il en était d'un rendu à l'autre.
   const phase = Math.round(performance.now() + { steps: 0, weights: 4000, water: 2500, walks: 7000 }[m]) % 10000;
-  return `<button type="button" class="bubble at-${m}" data-act="${m === 'weights' && kg === undefined ? 'weight' : 'health-pick'}" data-m="${m}" aria-pressed="${m === current()}" style="--c:${color};animation-delay:-${phase}ms">${fill}<small>${ICON[icon]}${name}</small><b${m === 'steps' && current() !== 'steps' ? ' id="steps-count"' : ''}>${value}</b></button>`;
+  return `<button type="button" class="bubble at-${m}${part === 100 ? ' full' : ''}" data-act="${m === 'weights' && kg === undefined ? 'weight' : 'health-pick'}" data-m="${m}" aria-pressed="${m === current()}" style="--c:${color};animation-delay:-${phase}ms">${fill}<small>${ICON[icon]}${name}</small><b${m === 'steps' && current() !== 'steps' ? ' id="steps-count"' : ''}>${value}</b></button>`;
 }
 export function spark(m) {
   const [, , color, length] = MEASURES[m], points = L.curve(app.state[m], app.today, length);
@@ -47,7 +49,7 @@ function details(m) {
   const { steps, stepGoal, stepsAt, walks } = app.state, n = steps[app.today], last = L.lastWeight(app.state, app.today), change = L.weightChange(app.state, app.today);
   if (m === 'weights') return { value: last ? `${kilos(last.kg)} kg` : '–', text: change ? changeLabel(change) : last ? `Pesée : ${L.dayLabel(last.day, app.today).toLowerCase()}` : 'Note ta première pesée' };
   if (m === 'water') return { value: `${count(water())} ml`, text: water() >= app.state.waterGoal ? 'Objectif atteint' : `sur ${count(app.state.waterGoal)} ml` };
-  if (m === 'walks') return { value: walks[app.today] === undefined ? '–' : `${decimal(walks[app.today])} km`, text: "à pied aujourd'hui" };
+  if (m === 'walks') return { value: walks[app.today] === undefined ? '–' : `${decimal(walks[app.today])} km`, text: !app.state.walkGoal ? "à pied aujourd'hui" : walks[app.today] >= app.state.walkGoal ? 'Objectif atteint' : `sur ${app.state.walkGoal} km` };
   return { value: n === undefined ? '–' : count(n), text: n >= stepGoal ? 'Objectif atteint' : `sur ${count(stepGoal)} pas` };
 }
 const button = (act, label, white) => `<button type="button" class="quiet${white ? ' white' : ''}" data-act="${act}">${label}</button>`;
@@ -71,11 +73,27 @@ export function placeAvatar() {
   const stage = $('#view .stage');
   if (!stage) return;
   slide(stage);
+  light();
   if (!avatar) return void load();
   if (!stage.contains(avatar.canvas)) stage.prepend(avatar.canvas);
   // L'anneau suit la mesure regardée : l'eau, sinon les pas. Le poids n'a pas d'objectif, il se vide.
   avatar.set({ weights: 0, water: water() / app.state.waterGoal }[current()] ?? (app.state.steps[app.today] ?? 0) / app.state.stepGoal);
   avatar.start();
+}
+// Fond (centre, bord) et lumières (principale, contour) selon le moment de la journée.
+const SKY = {
+  night: ['#2a2d5c', '#0f1026', '#e9e8ff', '#b9b6ff'], morning: ['#a9626b', '#2d1d3a', '#ffe6cf', '#ffc09c'],
+  day: ['#3f79ab', '#12263f', '#fff8ee', '#d3eaff'], evening: ['#8d4687', '#21133a', '#ffe0cf', '#ffa6c6'],
+};
+const HERE = { lat: 48.94, lon: 2.61 }; // sans ville choisie pour la météo : Villeparisis
+export function light() {
+  const stage = $('#view .stage'), now = new Date();
+  if (!stage) return;
+  const parts = Object.entries(L.daylight(now.getHours() * 60 + now.getMinutes(), L.sun(now, app.state.place ?? HERE)));
+  const mix = i => `#${[1, 3, 5].map(at => Math.round(parts.reduce((sum, [name, k]) => sum + parseInt(SKY[name][i].slice(at, at + 2), 16) * k, 0)).toString(16).padStart(2, '0')).join('')}`;
+  stage.style.setProperty('--in', mix(0));
+  stage.style.setProperty('--out', mix(1));
+  avatar?.light(mix(2), mix(3));
 }
 // Le chiffre s'ouvre ou se ferme : la scène change de hauteur d'un coup, puis tout glisse à sa place sans redessiner le bonhomme.
 function slide(stage) {

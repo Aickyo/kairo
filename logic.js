@@ -42,7 +42,7 @@ export const emptyState = () => ({
   water: {}, sips: { day: '', list: [] }, waterGoal: 1500, waterGlass: 250, // en millilitres
   place: null, // ville de la météo : { name, lat, lon }
   steps: {}, stepGoal: 10000, stepsAt: 0, // pas par jour, objectif, moment du dernier relevé
-  walks: {}, weights: {}, // kilomètres et kilos, par jour
+  walks: {}, walkGoal: 0, weights: {}, // kilomètres et kilos, par jour ; walkGoal à 0 : pas d'objectif
   hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
 });
 
@@ -71,6 +71,7 @@ export function nextDrink(state, day, time) {
 }
 export function setWater(state, key, by) {
   if (key === 'stepGoal') state.stepGoal = clamp(state.stepGoal + by, 1000, 50000, 10000);
+  else if (key === 'walkGoal') state.walkGoal = clamp(state.walkGoal + by, 0, 100, 0);
   else if (key === 'waterGoal') state.waterGoal = clamp(state.waterGoal + by, 250, 6000, 1500);
   else state.waterGlass = clamp(state.waterGlass + by, 50, 1000, 250);
 }
@@ -120,10 +121,30 @@ export function normalize(raw) {
     waterGoal: clamp(raw.waterGoal, 250, 6000, 1500), waterGlass: clamp(raw.waterGlass, 50, 1000, 250),
     steps: Object.fromEntries(Object.entries(isObject(raw.steps) ? raw.steps : {}).filter(([d, n]) => isDay(d) && Number.isFinite(n) && n >= 0).map(([d, n]) => [d, clamp(n, 0, MAX_STEPS, 0)])),
     stepGoal: clamp(raw.stepGoal, 1000, 50000, 10000), stepsAt: Number.isFinite(raw.stepsAt) && raw.stepsAt > 0 ? raw.stepsAt : 0,
-    walks: measures(raw.walks, 0, 300, 2), weights: measures(raw.weights, 20, 400, 1),
+    walks: measures(raw.walks, 0, 300, 2), walkGoal: clamp(raw.walkGoal, 0, 100, 0), weights: measures(raw.weights, 20, 400, 1),
     place: isObject(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: text(p.name, 80), lat: p.lat, lon: p.lon } : null,
     hide: flags(raw.hide), closed: flags(raw.closed),
   };
+}
+
+/* ---------- Lumière du jour ---------- */
+
+// Lever et coucher du soleil, en minutes depuis minuit (à quelques minutes près). offset : minutes de décalage avec l'heure universelle.
+export function sun(date, { lat, lon }, offset = -date.getTimezoneOffset()) {
+  const rad = Math.PI / 180, n = (Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / 864e5;
+  const tilt = -23.44 * Math.cos(2 * Math.PI / 365 * (n + 10)) * rad, b = 2 * Math.PI * (n - 81) / 364;
+  const noon = 720 - 4 * lon - (9.87 * Math.sin(2 * b) - 7.53 * Math.cos(b) - 1.5 * Math.sin(b)) + offset;
+  const cos = (Math.sin(-.833 * rad) - Math.sin(lat * rad) * Math.sin(tilt)) / (Math.cos(lat * rad) * Math.cos(tilt));
+  const half = Math.acos(Math.min(1, Math.max(-1, cos))) / rad * 4;
+  return { rise: noon - half, set: noon + half };
+}
+// Part de nuit, matin, jour et soir à cet instant : deux moments se fondent l'un dans l'autre, leur somme fait 1.
+export function daylight(minutes, { rise, set }) {
+  const middle = (rise + set) / 2, marks = [[rise - 50, 'night'], [rise + 10, 'morning'], [Math.min(middle, rise + 100), 'day'], [Math.max(middle, set - 100), 'day'], [set - 10, 'evening'], [set + 50, 'night']];
+  const next = marks.findIndex(([at]) => minutes < at);
+  if (next < 1) return { night: 1 };
+  const [[from, a], [to, b]] = [marks[next - 1], marks[next]], k = (minutes - from) / (to - from);
+  return a === b ? { [a]: 1 } : { [a]: 1 - k, [b]: k };
 }
 
 /* ---------- Routines ---------- */

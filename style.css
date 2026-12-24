@@ -562,17 +562,17 @@ dialog .set-box .round { background: #2a2a2f; }
 /* Santé */
 .steps-page { display: flex; flex-direction: column; min-height: 490px; height: calc(100dvh - env(safe-area-inset-top, 0px) - var(--safe-b) - 132px); text-align: center; }
 .steps-page .head { text-align: left; margin-bottom: 0; }
-.stage { flex: 1; min-height: 0; position: relative; background: radial-gradient(58% 48% at 50% 47%, #34304f 0, #17162a 50%, #0000 100%); }
+.stage { flex: 1; min-height: 0; position: relative; background: radial-gradient(50% 50% at 50% 47%, var(--in, #34304f) 0, var(--out, #17162a) 58%, #0000 100%); }
 .avatar { position: absolute; inset: 0; display: block; width: 100%; height: 100%; touch-action: pan-y; cursor: grab; border-radius: 24px; transform-origin: 50% 0; }
 .avatar:active { cursor: grabbing; }
 .bubble { position: absolute; z-index: 2; min-width: 84px; padding: 9px 13px; border-radius: 20px; text-align: left; background: #1b1a2be0; border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); animation: float 5s ease-in-out infinite alternate; transition: background .2s; }
 .bubble[aria-pressed=true] { background: color-mix(in srgb, var(--c) 32%, #1b1a2b); }
-.bubble small { display: flex; align-items: center; gap: 5px; font-size: 13px; color: var(--c); }
+.bubble small { display: flex; align-items: center; gap: 5px; font-size: 13px; color: color-mix(in srgb, var(--c) 55%, #fff); }
 .bubble svg { width: 16px; height: 16px; }
 .bubble b { display: block; font-size: 20px; line-height: 1.25; font-weight: 640; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .bubble.at-steps { left: 0; top: 18%; } .bubble.at-weights { right: 0; top: 11%; } .bubble.at-water { left: 0; top: 52%; } .bubble.at-walks { right: 0; top: 47%; }
-.bubble.at-water { overflow: hidden; } .bubble.at-water small { color: #c4e6ff; }
-.bubble i { position: absolute; inset: auto 0 0; height: var(--p); background: linear-gradient(0deg, #1f63c4cc, #3b84e099); }
+.bubble { overflow: hidden; } .bubble.full { border-color: var(--c); }
+.bubble i { position: absolute; inset: auto 0 0; height: var(--p); background: linear-gradient(0deg, color-mix(in srgb, var(--c) 58%, #0a1230), color-mix(in srgb, var(--c) 42%, #0a1230)); }
 .bubble small, .bubble b { position: relative; }
 .steps-do .quiet.undo { flex: none; width: 52px; padding: 0; display: grid; place-items: center; }
 .steps-page .hint { min-height: 1.4em; }

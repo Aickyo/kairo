@@ -9,7 +9,7 @@ import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
-import { viewHealth, placeAvatar, retryAvatar, runShortcut, choose, current, unpick } from './health.js';
+import { viewHealth, placeAvatar, retryAvatar, runShortcut, choose, current, unpick, light } from './health.js';
 import { createHero } from './hero.js';
 import { initGestures, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
@@ -261,6 +261,7 @@ async function syncWeather() {
 }
 
 function tick() {
+  light();
   const now = new Date(), time = L.nowTime(now), day = L.dayKey(now);
   if (day !== app.today) {
     if (app.month === app.today.slice(0, 7)) app.month = day.slice(0, 7);
