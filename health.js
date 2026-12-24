@@ -58,12 +58,12 @@ export function viewHealth() {
   const { stepsAt } = app.state, m = current(), d = m && details(m), turn = m && !shown ? ' opening' : '';
   shown = m;
   const note = failed ? `<div class="stage-note"><p>Ton bonhomme n'a pas pu se charger.</p>${button('avatar-retry', 'Réessayer')}</div>` : avatar ? '' : '<div class="stage-note"><p>Ton bonhomme arrive…</p></div>';
-  const actions = m === 'weights' ? button('weight', 'Noter mon poids', true) : m === 'water' ? drinks() : stepsAt ? `${onPhone ? button('steps-run', 'Lire') : ''}${button('steps-paste', 'Coller mon relevé', true)}` : button('steps-guide', 'Préparer', true) + button('steps-paste', 'Coller mon relevé');
+  const actions = m === 'weights' ? button('weight', 'Noter mon poids', true) : m === 'water' ? drinks() : m !== 'steps' ? '' : stepsAt ? `${onPhone ? button('steps-run', 'Lire') : ''}${button('steps-paste', 'Coller mon relevé', true)}` : button('steps-guide', 'Préparer', true) + button('steps-paste', 'Coller mon relevé');
   return `<div class="narrow steps-page${turn}">${head('', 'Santé')}
     <div class="stage">${note}${visible().map(bubble).join('')}</div>
     ${m ? `<div class="measure"><button type="button" class="steps-now" data-act="health-more" aria-label="${MEASURES[m][0]} : ${d.value === '–' ? 'pas encore de mesure' : d.value}, ${d.text}. Voir le détail"><b${m === 'steps' ? ' id="steps-count"' : ''}>${d.value}</b><span>${d.text}</span></button>
-    ${spark(m)}</div>` : ''}<div class="steps-do">${actions}</div>
-    <p class="hint">${m === 'weights' || m === 'water' ? '' : readLine()}</p></div>`;
+    ${spark(m)}</div>` : ''}${actions ? `<div class="steps-do">${actions}</div>` : ''}
+    <p class="hint">${m === 'steps' || m === 'walks' ? readLine() : visible().length ? '' : 'Choisis tes mesures dans les réglages.'}</p></div>`;
 }
 
 // Après chaque rendu : le même bonhomme reprend sa place dans la page.
