@@ -188,6 +188,7 @@ const ACTIONS = {
   accept: () => { L.applySuggestion(app.state, L.suggestion(app.state, app.today), app.today); commit(); toast('Horaire décalé'); },
   dismiss: () => { app.state.dismissed[L.suggestion(app.state, app.today).key] = app.today; commit(); },
   month: el => changeMonth(Number(el.dataset.step)),
+  'agenda-now': () => (agenda.hasPass() ? app.readAgenda(true) : SHEET_ACTIONS['agenda-pass']()),
   now: () => { app.month = app.today.slice(0, 7); app.render(); },
 };
 
@@ -255,7 +256,24 @@ async function syncAgenda() {
   lastSync = Date.now();
   await agenda.sync(app.today);
   if (!busy() && !editing()) app.render();
+  if (agenda.isStale()) app.readAgenda(false);
 }
+// Demande à GitHub de relire Proton, puis attend la nouvelle copie. asked : l'utilisateur l'a demandé, on lui répond.
+app.readAgenda = async function readAgenda(asked) {
+  if (agenda.status.asking) return '';
+  const draw = () => { if (!busy() && !editing()) app.render(); };
+  const reading = agenda.request();
+  draw();
+  const why = await reading;
+  draw();
+  if (why) {
+    if (asked || why === 'key') toast({ key: 'Ta clé GitHub est refusée ou a expiré. Change-la dans Réglages.', right: 'Ta clé GitHub ne permet pas de lancer la lecture. Revois ses droits dans Réglages.', net: 'Pas de connexion à GitHub. Réessaie dans un instant.', fail: 'GitHub ne répond pas bien. Réessaie dans un instant.' }[why]);
+    return why;
+  }
+  if (asked) toast('Lecture de Proton en cours, environ une minute');
+  agenda.follow(app.today).then(done => { draw(); if (asked) toast(done ? 'Agenda à jour' : 'GitHub met plus de temps que prévu. Ton agenda suivra.'); });
+  return '';
+};
 
 async function syncWeather() {
   if (await refreshWeather(app.state.place) && app.tab === 'today' && !busy()) app.render();

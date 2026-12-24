@@ -552,12 +552,39 @@ function openAgenda(key = agenda.agendaKey()) {
     <ol class="steps">
       <li><b>Dans Proton Calendar, sur ordinateur</b><p>Réglages → Tous les réglages → Calendriers, choisis ton agenda, puis « Partager avec tout le monde » → Créer un lien, en vue complète. Fais-le pour chaque agenda à afficher. Cette option demande un abonnement Proton payant.</p></li>
       <li><b>Dans ton dépôt GitHub</b><p>Settings → Secrets and variables → Actions → New repository secret. Crée <code>AGENDA_URL</code> avec tes liens, <b>un par ligne</b>, puis <code>AGENDA_CLE</code> avec la clé ci-dessous. Pour ajouter un agenda plus tard, modifie <code>AGENDA_URL</code> en y remettant tous les liens.</p></li>
-      <li><b>Onglet Actions</b><p>Ouvre « Agenda » puis Run workflow. Ensuite, la lecture se fait toute seule, toutes les 10 minutes environ.</p></li></ol></details>
+      <li><b>Onglet Actions</b><p>Ouvre « Agenda » puis Run workflow. Ensuite, GitHub la relance de temps en temps. Pour l'avoir à jour à chaque ouverture, active « Actualiser à l'ouverture » dans les réglages.</p></li></ol></details>
     <label class="field"><span class="label">Clé de lecture</span><input name="key" value="${esc(key)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Crée une clé ou colle la tienne"></label>
     <div class="chips">${active ? '' : '<button type="button" data-act="key-new">Créer une clé</button>'}<button type="button" data-act="key-copy">Copier</button></div>
     <p class="hint">Ton dépôt est public, donc l'agenda y est déposé chiffré. Sans cette clé, personne ne peut le lire : ne la mets que dans le secret GitHub.</p>
     <button class="pill full">Synchroniser maintenant<i>${ICON.check}</i></button>
     ${agenda.agendaKey() ? '<div class="chips"><button type="button" class="danger" data-act="key-forget">Arrêter la synchronisation</button></div>' : ''}</form>`);
+}
+const NEW_PASS = 'https://github.com/settings/personal-access-tokens/new?name=Kairo&expires_in=366&actions=write';
+function openPass(message = '') {
+  const has = agenda.hasPass();
+  openSheet(`<form method="dialog" id="agenda-pass">${sheetHead("Actualiser à l'ouverture")}
+    <p>Kairo demande lui-même la lecture de Proton quand tu l'ouvres. Il lui faut une clé GitHub.</p>
+    <details${has ? '' : ' open'}><summary>${has ? 'Créer une nouvelle clé' : 'Créer la clé'}</summary><ol class="steps">
+      <li><b>Ouvre la page</b><p><a href="${NEW_PASS}" target="_blank" rel="noopener">Nouvelle clé GitHub</a>. Le nom, la durée et le droit « Actions » sont normalement déjà remplis.</p></li>
+      <li><b>Choisis ton dépôt</b><p>Dans « Repository access », touche « Only select repositories », puis choisis <b>kairo</b>.</p></li>
+      <li><b>Vérifie le droit</b><p>Dans « Permissions », il doit y avoir <b>Actions : Read and write</b>.</p></li>
+      <li><b>Crée et copie</b><p>Touche « Generate token », puis copie la clé : elle ne s'affiche qu'une fois.</p></li></ol></details>
+    <label class="field"><span class="label">${has ? 'Remplacer la clé' : 'Clé GitHub'}</span><input name="pass" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="300" placeholder="${has ? 'Une clé est déjà enregistrée' : 'Colle ta clé'}"></label>
+    ${message ? `<p class="hint warn" role="alert">${message}</p>` : ''}
+    <button class="pill full">Enregistrer<i>${ICON.check}</i></button>
+    <p class="hint">Elle reste sur cet appareil, hors des copies de sauvegarde, et n'est envoyée qu'à GitHub.</p>
+    ${has ? '<div class="chips"><button type="button" class="danger" data-act="pass-forget">Retirer la clé</button></div>' : ''}</form>`);
+}
+async function savePass(value) {
+  if (!/^[\x21-\x7e]{20,}$/.test(value)) return problem('Colle la clé entière, sans espace.', '#agenda-pass [name=pass]');
+  agenda.setPass(value);
+  toast('Vérification de la clé…');
+  const why = await app.readAgenda(true);
+  if (!$('#agenda-pass')) return;
+  if (why === 'key') return openPass("GitHub refuse cette clé. Vérifie que tu l'as copiée en entier.");
+  if (why === 'right') return openPass('La clé existe, mais il lui manque un droit : choisis le dépôt kairo et « Actions : Read and write ».');
+  sheet.close();
+  app.render();
 }
 async function saveAgenda(key) {
   if (!agenda.validKey(key)) return problem('Cette clé est incomplète : elle compte 43 caractères.', '#agenda [name=key]');
@@ -687,6 +714,8 @@ export const SHEET_ACTIONS = {
     if (!input.value) return toast('Crée d\'abord une clé.');
     try { await navigator.clipboard.writeText(input.value); toast('Clé copiée'); } catch { input.select(); toast('Copie la clé sélectionnée.'); }
   },
+  'agenda-pass': () => openPass(),
+  'pass-forget': () => { agenda.setPass(''); sheet.close(); app.render(); toast('Clé retirée'); },
   'key-forget': async () => { await agenda.setKey('', app.today); sheet.close(); app.render(); toast('Synchronisation arrêtée'); },
   'agenda-file': () => $('#agenda-file').click(),
   'agenda-remove': async el => { await agenda.removeFile(el.dataset.id, app.today); app.render(); openAgenda(); },
@@ -740,6 +769,7 @@ sheet.addEventListener('submit', e => {
   if (e.target.id === 'night') return saveNight(String(data.get('bed')), String(data.get('up')));
   if (e.target.id === 'weight') return saveWeight(String(data.get('kg')));
   if (e.target.id === 'steps-paste') { addSteps(String(data.get('text'))); return; }
+  if (e.target.id === 'agenda-pass') return savePass(String(data.get('pass')).trim());
   if (e.target.id === 'agenda') return saveAgenda(String(data.get('key')).trim());
   if (e.target.id === 'welcome') {
     app.state.name = String(data.get('name')).trim();

@@ -34,6 +34,7 @@ export function viewCalendar() {
 
   return `<div class="cal">
     <header class="cal-head">${calendars.length ? round('calendars', 'Choisir les agendas affichés', 'filter') : ''}<h1>${title}<small>${year}</small></h1><div class="head-actions">
+      ${agenda.agendaKey() && month === today.slice(0, 7) ? `<button type="button" class="round${agenda.status.asking ? ' turning' : ''}" data-act="agenda-now" aria-label="${agenda.status.asking ? 'Lecture en cours' : "Actualiser l'agenda"}"${agenda.status.asking ? ' disabled' : ''}>${ICON.sync}</button>` : ''}
       ${month === today.slice(0, 7) ? '' : `<button type="button" class="round" data-act="now" aria-label="Revenir à aujourd'hui"><b class="cal-now">${Number(today.slice(8))}</b></button>`}
       ${round('month', 'Mois précédent', 'prev', ' data-step="-1"')}${round('month', 'Mois suivant', 'next', ' data-step="1"')}</div></header>
     ${agenda.status.error ? `<p class="warn cal-note">${esc(agenda.status.error)}</p>` : ''}

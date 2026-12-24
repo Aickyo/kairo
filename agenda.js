@@ -10,7 +10,7 @@ const STORE = 'kairo:agenda';
 export const COLORS = ['#A839A4', '#0F735A', '#8080FF', '#936D58', '#3CBB3A', '#EC3E7C', '#F78400', '#179FD9', '#415DF0', '#DB60D6',
   '#BA1E55', '#C44800', '#1DA583', '#258723', '#0A77A6', '#5252CC', '#273EB2', '#B4A40E', '#807304', '#54473F'];
 
-let data = read(); // { key, sealed, files: [{ id, name, text }], prefs: { [id]: { name, hidden } } }
+let data = read(); // { key, pass, sealed, files: [{ id, name, text }], prefs: { [id]: { name, hidden } } }
 let calendars = []; // [{ id, name, color, hidden, isFile, events }]
 let days = {}, builtFor = '';
 
@@ -19,7 +19,7 @@ function read() {
   try { d = JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { /* rien d'enregistré */ }
   // Avant les agendas multiples, un seul fichier était possible.
   const files = d.files ?? (d.file ? [{ id: 'f1', name: calendarName(d.file), text: d.file }] : []);
-  return { key: d.key, sealed: d.sealed, files, prefs: d.prefs ?? {} };
+  return { key: d.key, pass: d.pass, sealed: d.sealed, files, prefs: d.prefs ?? {} };
 }
 function store(values) {
   const next = { ...data, ...values };
@@ -27,7 +27,7 @@ function store(values) {
   data = next;
 }
 
-export const status = { syncedAt: null, error: '' };
+export const status = { syncedAt: null, error: '', asking: false, refused: '' }; // asking : lecture demandée à GitHub ; refused : pourquoi il a dit non
 export const agendaKey = () => data.key ?? '';
 export const list = () => calendars;
 export const eventsOn = day => days[day] ?? [];
@@ -40,11 +40,54 @@ export function newKey() {
 export const validKey = key => /^[\w-]{43}$/.test(key);
 
 // https://pseudo.github.io/depot/ → fichier brut de la branche « agenda » du même dépôt.
-function sourceURL() {
+function repo() {
   const user = /^([\w-]+)\.github\.io$/.exec(location.hostname)?.[1];
-  if (!user) return new URL('agenda.txt', location.href).href;
-  const repo = location.pathname.split('/')[1] || location.hostname;
-  return `https://raw.githubusercontent.com/${user}/${repo}/agenda/agenda.txt`;
+  return user ? `${user}/${location.pathname.split('/')[1] || location.hostname}` : '';
+}
+const sourceURL = () => (repo() ? `https://raw.githubusercontent.com/${repo()}/agenda/agenda.txt` : new URL('agenda.txt', location.href).href);
+
+/* ---------- Lecture à la demande : une clé GitHub, gardée sur cet appareil, lance la tâche « Agenda » ---------- */
+
+export const hasPass = () => !!data.pass;
+export const setPass = pass => { store({ pass: pass || undefined }); status.refused = ''; asked = 0; };
+let asked = 0;
+const api = (path, accept, options) => fetch(`https://api.github.com/repos/${repo() || 'local/local'}/${path}`,
+  { ...options, headers: { Accept: accept, Authorization: `Bearer ${data.pass}` }, signal: AbortSignal.timeout?.(20000) });
+// Le fichier brut peut dater de cinq minutes : on passe par l'API, toujours à jour.
+async function latest() {
+  try {
+    const response = await api('contents/agenda.txt?ref=agenda', 'application/vnd.github.raw+json', { cache: 'no-cache' });
+    return response.ok ? await response.text() : '';
+  } catch { return ''; }
+}
+export const isStale = () => !!data.key && !!data.pass && !status.asking && Date.now() - Math.max(asked, status.syncedAt ?? 0) > 10 * 60000;
+// Demande une lecture. Renvoie '' si GitHub accepte, sinon 'key', 'right', 'net' ou 'fail'.
+let known = '';
+export async function request() {
+  status.asking = true;
+  asked = Date.now();
+  let why = '';
+  try {
+    known = await latest() || data.sealed;
+    const { ok, status: code } = await api('actions/workflows/agenda.yml/dispatches', 'application/vnd.github+json', { method: 'POST', body: '{"ref":"main"}' });
+    if (!ok) why = code === 401 ? 'key' : code === 403 || code === 404 ? 'right' : 'fail';
+  } catch { why = 'net'; }
+  status.refused = why;
+  if (why) status.asking = false;
+  return why;
+}
+// Attend la nouvelle copie, une à deux minutes au plus ; false si elle tarde.
+export async function follow(today, first = 12000, step = 7000, tries = 16) {
+  try {
+    for (let i = 0; i < tries; i++) {
+      await new Promise(r => setTimeout(r, i ? step : first));
+      const sealed = await latest();
+      if (!sealed || sealed === known) continue;
+      if (data.key) { store({ sealed }); await show(today); }
+      return true;
+    }
+    return false;
+  } finally { status.asking = false; }
 }
 
 async function open(sealed, key) {
@@ -102,7 +145,7 @@ export async function sync(today) {
 }
 
 export function setKey(key, today) {
-  store({ key: key || undefined, sealed: key === data.key ? data.sealed : undefined });
+  store({ key: key || undefined, ...(key ? {} : { pass: undefined }), sealed: key === data.key ? data.sealed : undefined });
   return sync(today);
 }
 

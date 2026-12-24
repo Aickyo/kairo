@@ -740,3 +740,8 @@ code { font-size: .92em; background: #232328; padding: 1px 6px; border-radius: 6
 }
 @media (max-width: 350px) { .bubble { min-width: 0; padding: 7px 10px; } .bubble b { font-size: 17px; } #nav button { font-size: 10.5px; letter-spacing: -.03em; } .water, .sky { padding: 12px; } .cup { width: 32px; height: 68px; } .orb { width: 60px; height: 60px; font-size: 14px; } .habits { gap: 12px 2px; } .habit-name { padding: 7px 0 0; font-size: 12.5px; letter-spacing: -.02em; } .water-add button { font-size: 14px; } .water strong { font-size: 18px; } .cal-head { gap: 8px; } .cal-head h1 { font-size: 19px; } .head-actions { gap: 4px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+
+/* Lecture de l'agenda en cours */
+.turning svg { animation: turning 1.2s linear infinite; }
+@keyframes turning { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .turning svg { animation: none; opacity: .5; } }
