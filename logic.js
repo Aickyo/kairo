@@ -225,13 +225,21 @@ export function dayAhead(events, day, time) {
   return { whole: events.filter(e => e.allDay), items };
 }
 
-// Le premier rendez-vous à heure fixe des prochains jours, sans compter aujourd'hui.
-export function nextMeeting(eventsOn, today, within = 60) {
+// Le prochain événement qui commence après aujourd'hui ; timed : seulement ceux à heure fixe.
+export function nextMeeting(eventsOn, today, timed = true, within = 60) {
   for (let n = 1; n <= within; n++) {
-    const day = addDays(today, n), e = eventsOn(day).find(x => !x.allDay && x.first === day);
+    const day = addDays(today, n), e = eventsOn(day).find(x => x.first === day && !(timed && x.allDay));
     if (e) return { e, day, n };
   }
   return null;
+}
+
+// La suite d'une journée entière : n jours de plus avec le même titre, jusqu'à day ; next : ce qui la remplace demain.
+export function dayRun(eventsOn, event, today) {
+  const whole = day => eventsOn(day).filter(e => e.allDay), same = e => e.title === event.title;
+  let n = 0;
+  while (n < 60 && whole(addDays(today, n + 1)).some(same)) n++;
+  return { n, day: addDays(today, n), next: n ? null : whole(addDays(today, 1)).find(e => e.first > today) ?? null };
 }
 
 /* ---------- Tâches, domaines, projets ---------- */

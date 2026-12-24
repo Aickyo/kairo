@@ -244,10 +244,13 @@ $('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) o
 
 /* ---------- Démarrage ---------- */
 
+// L'agenda gardé sur l'appareil se lit d'abord : le bandeau en dépend. On n'attend pas plus de 0,3 s.
+const loaded = agenda.start(app.today).catch(() => {});
+await Promise.race([loaded, new Promise(r => setTimeout(r, 300))]);
 app.render();
 arrive();
 app.onSave();
 if (!app.state.ready) openWelcome();
-agenda.start(app.today).then(() => { app.render(); return syncAgenda(); });
+loaded.then(() => { if (!editing() && !$('#sheet').open) { shown = ''; app.render(); } return syncAgenda(); });
 syncWeather();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

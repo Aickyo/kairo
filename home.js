@@ -20,10 +20,11 @@ export function viewToday() {
     : `<div class="glass"><div class="glass-text"><span class="spectrum">${total ? 'Tout est coché' : 'Rien de prévu'}</span><b>${total ? 'Journée bouclée' : 'Ta journée est libre'}</b></div></div>`;
 
   const ahead = hide['home:agenda'] ? { whole: [], items: [] } : L.dayAhead(agenda.eventsOn(today), today, time);
-  const later = hide['home:agenda'] ? null : L.nextMeeting(agenda.eventsOn, today);
+  const busy = ahead.whole.length + ahead.items.length > 0;
+  const later = hide['home:agenda'] ? null : L.nextMeeting(agenda.eventsOn, today, busy);
   const tiles = [hide['home:water'] ? '' : waterWidget(time), hide['home:weather'] ? '' : weatherWidget()].filter(Boolean);
   return `<div class="narrow home">${head(date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`)}
-      ${ahead.items.length ? poster(ahead, later, step, done, total) : `<section class="hero" aria-label="Journée : ${done} sur ${total}"><div class="hero-top"><div><strong class="score">${done}<span>/${total}</span></strong>${later ? soon(later) : ''}</div>${wholeDay(ahead.whole, 2)}</div>${step}</section>`}
+      ${busy ? poster(ahead, later, step, done, total) : `<section class="hero" aria-label="Journée : ${done} sur ${total}"><div class="hero-top"><strong class="score">${done}<span>/${total}</span></strong>${later ? soon(later) : ''}</div>${step}</section>`}
       ${notice(now, total)}
       ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
       ${tiles.length ? `<div class="tiles n${tiles.length}" data-k="tiles">${tiles.join('')}</div>` : ''}
@@ -62,13 +63,6 @@ function weatherWidget() {
 
 const openDay = day => `data-act="day" data-day="${day}"`;
 
-// Les événements de la journée entière, en pastilles.
-function wholeDay(events, max) {
-  if (!events.length) return '';
-  const more = events.length - max, open = openDay(app.today);
-  return `<div class="whole">${events.slice(0, max).map(e => `<button type="button" class="glass" style="--c:${e.color}" ${open}><i></i><span>${esc(e.title)}</span></button>`).join('')}${more > 0 ? `<button type="button" class="glass" ${open} aria-label="${more} de plus à l'agenda">+${more}</button>` : ''}</div>`;
-}
-
 const during = min => (min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, '0')}` : ''}`);
 const dayName = ({ day, n }) => {
   if (n === 1) return 'Demain';
@@ -79,20 +73,29 @@ const dayName = ({ day, n }) => {
 // Rien aujourd'hui : le prochain rendez-vous tient sur une ligne, sous le score.
 const soon = later => `<button type="button" class="glass soon" style="--c:${later.e.color}" ${openDay(later.day)}><i></i><span>${dayName(later)}, ${esc(later.e.title)}</span></button>`;
 
-// L'affiche : un rendez-vous par page, on glisse pour voir les suivants, puis celui d'un autre jour.
+// La suite de la journée, sous son titre : « Demain aussi », « Jusqu'à vendredi » ou « Demain, Bureau ».
+function after(event) {
+  const { n, day, next } = L.dayRun(agenda.eventsOn, event, app.today);
+  if (n > 1) return `Jusqu'${n < 7 ? 'à ' : 'au '}${L.toDate(day).toLocaleDateString('fr-FR', n < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'long' })}`;
+  return n ? 'Demain aussi' : next ? `Demain, ${esc(next.title)}` : 'Toute la journée';
+}
+
+// Une page par événement, on glisse de l'une à l'autre : le titre du jour (« Télétravail »),
+// puis les rendez-vous à venir, puis le prochain d'un autre jour.
 function poster({ whole, items }, later, step, done, total) {
-  const { today } = app;
-  const pages = items.map(({ e, wait }) => ({
+  const { today } = app, first = items[0];
+  const pill = first ? `<span class="page-pill glass" style="--c:${first.e.color}"><i></i><span>${first.wait ? first.e.time : 'En ce moment,'} ${esc(first.e.title)}</span></span>` : '';
+  const pages = whole.map((e, i) => ({ e, day: today, when: "Aujourd'hui", hours: after(e), pill: i ? '' : pill }));
+  pages.push(...items.map(({ e, wait }) => ({
     e, day: today, when: wait ? `Dans ${during(wait)}` : 'En ce moment',
     hours: e.first !== today ? (e.last === today && e.end ? `Jusqu'à ${e.end}` : 'Toute la journée') : e.end && e.last === today ? `${e.time} – ${e.end}` : e.time,
-  }));
+  })));
   if (later) pages.push({ e: later.e, day: later.day, when: dayName(later), hours: later.e.end && later.e.last === later.day ? `${later.e.time} – ${later.e.end}` : later.e.time });
-  const page = ({ e, day, when, hours }) => `<button type="button" class="page" style="--c:${e.color}" data-key="${esc(`${day}|${e.id}`)}" ${openDay(day)}><span class="page-when">${when}</span><strong class="${e.title.length > 12 ? 'long' : ''}">${esc(e.title)}</strong><span class="page-hours">${hours}</span></button>`;
-  const dots = pages.length < 2 ? '' : `<div class="dots">${pages.map((p, i) => `<button type="button" data-act="page" data-step="${i}" aria-label="Rendez-vous ${i + 1} sur ${pages.length}"><i></i></button>`).join('')}</div>`;
-  const foot = dots || whole.length ? `<div class="hero-foot">${dots}${wholeDay(whole, 1)}</div>` : '';
-  return `<section class="hero poster" style="--c:${pages[0].e.color}" aria-label="Prochain rendez-vous et journée">
+  const page = ({ e, day, when, hours, pill = '' }) => `<button type="button" class="page" style="--c:${e.color}" data-key="${esc(`${day}|${e.id}`)}" ${openDay(day)}><span class="page-when">${when}</span><strong class="${e.title.length > 12 ? 'long' : ''}" style="--longest:${Math.min(16, Math.max(6, ...e.title.split(/[\s-]+/).map(w => w.length)))}">${esc(e.title)}</strong><span class="page-hours">${hours}</span>${pill}</button>`;
+  const dots = pages.length < 2 ? '' : `<div class="dots">${pages.map((p, i) => `<button type="button" data-act="page" data-step="${i}" aria-label="Événement ${i + 1} sur ${pages.length}"><i></i></button>`).join('')}</div>`;
+  return `<section class="hero poster" style="--c:${pages[0].e.color}" aria-label="Agenda du jour et prochaine étape">
       <span class="mini" role="img" aria-label="${done} sur ${total} fait"><i data-fill="score" style="--p:${total ? Math.round(done / total * 100) : 0}%"></i><b>${done}/${total}</b></span>
-      <div class="pages">${pages.map(page).join('')}</div><div class="hero-stack">${foot}${step}</div></section>`;
+      <div class="pages">${pages.map(page).join('')}</div><div class="hero-stack">${dots}${step}</div></section>`;
 }
 
 let seen = null; // page choisie en glissant ; null : la première, donc toujours le prochain rendez-vous
