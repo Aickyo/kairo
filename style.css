@@ -581,6 +581,7 @@ dialog .set-box .round { background: #2a2a2f; }
 .weigh { display: flex; align-items: center; justify-content: center; gap: 14px; }
 .weigh label { display: flex; align-items: baseline; gap: 6px; color: var(--soft); font-size: 20px; }
 .weigh input:not([type=checkbox]) { width: 150px; min-height: 76px; padding: 0; border: 0; background: none; text-align: right; color: var(--text); font-size: 58px; font-weight: 680; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.got { max-height: 150px; overflow: auto; margin: 0; padding: 12px 14px; border-radius: 16px; background: #ffffff0d; font: inherit; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .stage-note { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--soft); }
 .measure { flex: none; display: grid; }
 .measure .steps-now { justify-self: center; }

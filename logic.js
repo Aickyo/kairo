@@ -586,15 +586,20 @@ function readCount(text) {
   const n = Math.round(Number(whole ? parts.join('') : `${parts[0]}.${parts[1] ?? 0}`));
   return n <= MAX_STEPS ? n : null;
 }
-function readDay(line) {
+function readDay(line, today) {
   const at = (m, y, mo, d) => { const day = `${y}-${pad(mo)}-${pad(d)}`; return isDay(day) && dayKey(toDate(day)) === day ? { day, rest: line.replace(m[0], ' ') } : null; };
   let m = line.match(/(\d{4})-(\d{1,2})-(\d{1,2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?/);
   if (m) return at(m, m[1], m[2], m[3]);
   m = line.match(/(\d{1,2})[/.](\d{1,2})[/.](\d{4}|\d{2})(?!\d)/);
   if (m) return at(m, m[3].length === 2 ? `20${m[3]}` : m[3], m[2], m[1]);
-  m = line.match(/(\d{1,2})(?:er)?\s+(\p{L}{3,9})\.?\s+(\d{4})/u);
+  m = line.match(/aujourd.?hui|\bhier\b/i);
+  if (m) return { day: /hier/i.test(m[0]) ? addDays(today, -1) : today, rest: line.replace(m[0], ' ') };
+  m = line.match(/(\d{1,2})(?:er)?\s+(\p{L}{3,9})\.?(?:\s+(\d{4})(?!\d))?/u);
   const month = m ? MONTHS.findIndex(x => plain(x).startsWith(plain(m[2].toLowerCase()))) : -1;
-  return month < 0 ? null : at(m, m[3], month + 1, m[1]);
+  if (month < 0) return null;
+  // Sans année : la dernière fois que ce jour est passé.
+  const year = m[3] ?? today.slice(0, 4), found = at(m, year, month + 1, m[1]);
+  return !m[3] && (!found || found.day > today) ? at(m, year - 1, month + 1, m[1]) : found;
 }
 // « 3,9 » ou « 70.25 » : ici, le séparateur est toujours une virgule.
 export function readDecimal(text, min, max, digits) {
@@ -606,12 +611,12 @@ export function readDecimal(text, min, max, digits) {
 // Un nombre seul vaut pour les pas d'aujourd'hui.
 export function readSteps(text, today) {
   const source = String(text ?? '').slice(0, 20000).normalize('NFC').trim(), days = {}, walks = {};
-  if (/^[\d\s.,\u00a0\u202f]+(?:pas)?$/.test(source) && !/\n/.test(source) && !readDay(source)) {
+  if (/^[\d\s.,\u00a0\u202f]+(?:pas|steps|count)?$/i.test(source) && !/\n/.test(source) && !readDay(source, today)) {
     const n = readCount(source);
     return n === null ? { days, walks, why: 'none' } : { days: { [today]: n }, walks, why: '' };
   }
   for (const line of source.split(/\r?\n/)) {
-    const found = readDay(line);
+    const found = readDay(line, today);
     if (!found || found.day > today) continue;
     const km = /^\s*(?:km|distance)(?!\p{L})/iu.test(line), kind = km ? walks : days;
     const rest = found.rest.replace(/(?:à|,)?\s*\d{1,2}[:h]\d{2}(?::\d{2})?/g, ' '), n = km ? readDecimal(rest, 0, 300, 2) : readCount(rest);

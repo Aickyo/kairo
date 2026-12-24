@@ -115,24 +115,20 @@ export function retryAvatar() {
   location.reload();
 }
 
-const WHY = {
-  none: 'Je ne trouve pas de pas dans ce que tu as copié. Lance d\'abord le raccourci.',
-  group: 'Plusieurs relevés pour un même jour. Dans le raccourci, choisis « Regrouper par : Jour ».',
-};
-// Renvoie true si des pas ont été lus.
+// Renvoie '' si les pas du jour sont là, sinon ce qui a manqué : 'none', 'group' ou 'today' (d'autres jours ont été lus).
 export function takeSteps(text) {
   const { days, walks, why } = L.readSteps(text, app.today), before = app.state.steps[app.today] ?? 0;
-  if (why) { toast(WHY[why]); return false; }
+  if (why) return why;
   if (['weights', 'water'].includes(current())) choose('steps');
   L.keepSteps(app.state, { days, walks }, app.today, Date.now());
   commit();
   const now = app.state.steps[app.today];
   if (!Object.keys(days).length) toast('Distance ajoutée');
-  else if (now === undefined) toast('Jours précédents ajoutés. Aucun pas lu pour aujourd\'hui.');
+  else if (days[app.today] === undefined) return 'today';
   else if (before < app.state.stepGoal && now >= app.state.stepGoal) toast('Objectif atteint, bravo !');
   else toast(`${count(now)} pas aujourd'hui`);
   climb(before, now ?? 0);
-  return true;
+  return '';
 }
 function climb(from, to) {
   const start = performance.now();

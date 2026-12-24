@@ -388,14 +388,33 @@ function openStepsGuide() {
     <p class="hint">Compare une fois avec l'app Santé. Tes mesures restent sur cet appareil et dans tes copies de sauvegarde.</p></div>`);
 }
 // Le téléphone demande de confirmer le collage. S'il refuse, on peut coller à la main.
+// Raccourcis peut copier une liste en plusieurs morceaux : on les réunit, un par ligne.
+async function readClipboard() {
+  if (!navigator.clipboard.read) return navigator.clipboard.readText();
+  const parts = [];
+  for (const item of await navigator.clipboard.read()) if (item.types.includes('text/plain')) parts.push(await (await item.getType('text/plain')).text());
+  return parts.join('\n');
+}
 async function pasteSteps() {
   let text;
-  try { text = await navigator.clipboard.readText(); } catch { return openStepsPaste(); }
-  if (S.takeSteps(text) && sheet.open) sheet.close();
+  try { text = await readClipboard(); } catch { return openStepsPaste(); }
+  addSteps(text);
 }
-function openStepsPaste() {
+function addSteps(text) {
+  const why = S.takeSteps(text);
+  if (why) openStepsPaste(why, text); else if (sheet.open) sheet.close();
+}
+const WHY = {
+  none: "Je n'y trouve pas tes pas.",
+  group: 'Il y a plusieurs relevés pour un même jour. Dans le raccourci, choisis « Regrouper par : Jour ».',
+  today: "Les autres jours sont ajoutés, mais il manque les pas d'aujourd'hui.",
+};
+function openStepsPaste(why = '', text = '') {
+  const got = String(text).trim();
   openSheet(`<form method="dialog" id="steps-paste">${sheetHead('Coller mon relevé')}
-    <label class="field"><span class="label">Garde le doigt appuyé dans la case, puis touche « Coller »</span><textarea name="text" rows="7" autocomplete="off" spellcheck="false"></textarea></label>
+    ${why ? `<p class="lead">${got ? WHY[why] : 'Le presse-papiers ne contient pas de texte. Lance d\'abord le raccourci.'}</p>` : ''}
+    ${got ? `<div class="field"><span class="label">Ce que Kairo a reçu</span><pre class="got">${esc(got.slice(0, 600))}</pre></div>` : ''}
+    <label class="field"><span class="label">${why ? "Tu peux écrire ton nombre de pas d'aujourd'hui" : 'Colle ton relevé, ou écris ton nombre de pas'}</span><textarea name="text" rows="${why ? 1 : 5}" autocomplete="off" spellcheck="false" placeholder="Par exemple 5320"></textarea></label>
     <button class="pill full">Ajouter<i>${ICON.check}</i></button></form>`);
 }
 
@@ -668,7 +687,7 @@ sheet.addEventListener('submit', e => {
   if (e.target.id === 'city') return findCity(String(data.get('q')).trim());
   if (e.target.id === 'train-key') return saveTrainKey(String(data.get('key')).trim());
   if (e.target.id === 'weight') return saveWeight(String(data.get('kg')));
-  if (e.target.id === 'steps-paste') { if (S.takeSteps(String(data.get('text')))) sheet.close(); return; }
+  if (e.target.id === 'steps-paste') { addSteps(String(data.get('text'))); return; }
   if (e.target.id === 'agenda') return saveAgenda(String(data.get('key')).trim());
   if (e.target.id === 'welcome') {
     app.state.name = String(data.get('name')).trim();
