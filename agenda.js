@@ -1,5 +1,5 @@
 // Les agendas externes : ceux synchronisés avec Proton et les fichiers .ics importés à la main.
-// La tâche GitHub (.github/workflows/agenda.yml) dépose chaque heure une copie chiffrée dans la branche
+// La tâche GitHub (.github/workflows/agenda.yml) dépose toutes les 10 minutes environ une copie chiffrée dans la branche
 // « agenda » du dépôt ; seule la clé gardée sur cet appareil permet de la lire.
 
 import { parseICS, eventsByDay, calendarName, calendarColor } from './ics.js';

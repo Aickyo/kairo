@@ -552,7 +552,7 @@ function openAgenda(key = agenda.agendaKey()) {
     <ol class="steps">
       <li><b>Dans Proton Calendar, sur ordinateur</b><p>Réglages → Tous les réglages → Calendriers, choisis ton agenda, puis « Partager avec tout le monde » → Créer un lien, en vue complète. Fais-le pour chaque agenda à afficher. Cette option demande un abonnement Proton payant.</p></li>
       <li><b>Dans ton dépôt GitHub</b><p>Settings → Secrets and variables → Actions → New repository secret. Crée <code>AGENDA_URL</code> avec tes liens, <b>un par ligne</b>, puis <code>AGENDA_CLE</code> avec la clé ci-dessous. Pour ajouter un agenda plus tard, modifie <code>AGENDA_URL</code> en y remettant tous les liens.</p></li>
-      <li><b>Onglet Actions</b><p>Ouvre « Agenda » puis Run workflow. Ensuite, la lecture se fait toute seule chaque heure.</p></li></ol></details>
+      <li><b>Onglet Actions</b><p>Ouvre « Agenda » puis Run workflow. Ensuite, la lecture se fait toute seule, toutes les 10 minutes environ.</p></li></ol></details>
     <label class="field"><span class="label">Clé de lecture</span><input name="key" value="${esc(key)}" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Crée une clé ou colle la tienne"></label>
     <div class="chips">${active ? '' : '<button type="button" data-act="key-new">Créer une clé</button>'}<button type="button" data-act="key-copy">Copier</button></div>
     <p class="hint">Ton dépôt est public, donc l'agenda y est déposé chiffré. Sans cette clé, personne ne peut le lire : ne la mets que dans le secret GitHub.</p>

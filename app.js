@@ -251,7 +251,7 @@ addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout
 let lastMinute = L.nowTime(new Date()), lastSync = 0;
 
 async function syncAgenda() {
-  if (!agenda.agendaKey() || Date.now() - lastSync < 15 * 60000) return;
+  if (!agenda.agendaKey() || Date.now() - lastSync < 5 * 60000) return;
   lastSync = Date.now();
   await agenda.sync(app.today);
   if (!busy() && !editing()) app.render();
