@@ -3,7 +3,7 @@
 import * as L from './logic.js';
 import { app, $, commit, toast, ICON } from './store.js';
 import { head } from './parts.js';
-import { calm } from './motion.js';
+import { calm, EASE } from './motion.js';
 
 export const SHORTCUT = 'Mes pas';
 export const count = n => n.toLocaleString('fr-FR');
@@ -13,11 +13,13 @@ export const changeLabel = ({ since, by }) => `${by > 0 ? '+' : by < 0 ? '−' :
 
 const MEASURES = { steps: ['Pas', 'footsteps', '#7df0d0', 7], weights: ['Poids', 'scale', '#ff8fc4', 30], water: ['Eau', 'drop', '#5cbcff', 7], walks: ['Distance', 'pin', '#b98cff', 7] };
 const water = () => app.state.water[app.today] ?? 0;
-let picked = 'steps';
+let picked = null, shown = null, tall = 0; // rien de choisi à l'arrivée ; shown et tall : mesure et hauteur du rendu précédent
 // La distance n'apparaît qu'une fois lue ; chaque mesure se masque dans les réglages.
 const visible = () => Object.keys(MEASURES).filter(m => !app.state.hide[`health:${m}`] && (m !== 'walks' || Object.keys(app.state.walks).length));
-export const current = () => (visible().includes(picked) ? picked : visible()[0]);
+export const current = () => (visible().includes(picked) ? picked : null);
 export const choose = m => { picked = m; };
+// En revenant sur l'onglet, on repart du bonhomme seul.
+export const unpick = () => { picked = shown = null; tall = 0; };
 const onPhone = /iPhone|iPad/.test(navigator.userAgent);
 let avatar = null, loading = null, failed = false;
 
@@ -33,7 +35,7 @@ function bubble(m) {
   const fill = m === 'water' ? `<i data-fill="drops" style="--p:${Math.min(100, Math.round(water() / app.state.waterGoal * 100))}%"></i>` : '';
   // Le flottement reprend où il en était d'un rendu à l'autre.
   const phase = Math.round(performance.now() + { steps: 0, weights: 4000, water: 2500, walks: 7000 }[m]) % 10000;
-  return `<button type="button" class="bubble at-${m}" data-act="${m === 'weights' && kg === undefined ? 'weight' : 'health-pick'}" data-m="${m}" aria-pressed="${m === current()}" style="--c:${color};animation-delay:-${phase}ms">${fill}<small>${ICON[icon]}${name}</small><b>${value}</b></button>`;
+  return `<button type="button" class="bubble at-${m}" data-act="${m === 'weights' && kg === undefined ? 'weight' : 'health-pick'}" data-m="${m}" aria-pressed="${m === current()}" style="--c:${color};animation-delay:-${phase}ms">${fill}<small>${ICON[icon]}${name}</small><b${m === 'steps' && current() !== 'steps' ? ' id="steps-count"' : ''}>${value}</b></button>`;
 }
 export function spark(m) {
   const [, , color, length] = MEASURES[m], points = L.curve(app.state[m], app.today, length);
@@ -53,25 +55,34 @@ const button = (act, label, white) => `<button type="button" class="quiet${white
 const drinks = () => `<button type="button" class="quiet white" data-act="drink" data-ml="${app.state.waterGlass}">+${app.state.waterGlass} ml</button>${L.lastSip(app.state, app.today) ? `<button type="button" class="quiet undo" data-act="undrink" aria-label="Annuler le dernier ajout">${ICON.undo}</button>` : ''}`;
 
 export function viewHealth() {
-  const { stepsAt } = app.state, m = current(), d = m && details(m);
+  const { stepsAt } = app.state, m = current(), d = m && details(m), turn = m && !shown ? ' opening' : '';
+  shown = m;
   const note = failed ? `<div class="stage-note"><p>Ton bonhomme n'a pas pu se charger.</p>${button('avatar-retry', 'Réessayer')}</div>` : avatar ? '' : '<div class="stage-note"><p>Ton bonhomme arrive…</p></div>';
   const actions = m === 'weights' ? button('weight', 'Noter mon poids', true) : m === 'water' ? drinks() : stepsAt ? `${onPhone ? button('steps-run', 'Lire') : ''}${button('steps-paste', 'Coller mon relevé', true)}` : button('steps-guide', 'Préparer', true) + button('steps-paste', 'Coller mon relevé');
-  return `<div class="narrow steps-page">${head('', 'Santé')}
+  return `<div class="narrow steps-page${turn}">${head('', 'Santé')}
     <div class="stage">${note}${visible().map(bubble).join('')}</div>
-    ${m ? `<button type="button" class="steps-now" data-act="health-more" aria-label="${MEASURES[m][0]} : ${d.value === '–' ? 'pas encore de mesure' : d.value}, ${d.text}. Voir le détail"><b${m === 'steps' ? ' id="steps-count"' : ''}>${d.value}</b><span>${d.text}</span></button>
-    ${spark(m)}<div class="steps-do">${actions}</div>
-    <p class="hint">${m === 'steps' || m === 'walks' ? readLine() : ''}</p>` : '<p class="hint">Choisis tes mesures dans les réglages.</p>'}</div>`;
+    ${m ? `<div class="measure"><button type="button" class="steps-now" data-act="health-more" aria-label="${MEASURES[m][0]} : ${d.value === '–' ? 'pas encore de mesure' : d.value}, ${d.text}. Voir le détail"><b${m === 'steps' ? ' id="steps-count"' : ''}>${d.value}</b><span>${d.text}</span></button>
+    ${spark(m)}</div>` : ''}<div class="steps-do">${actions}</div>
+    <p class="hint">${m === 'weights' || m === 'water' ? '' : readLine()}</p></div>`;
 }
 
 // Après chaque rendu : le même bonhomme reprend sa place dans la page.
 export function placeAvatar() {
   const stage = $('#view .stage');
   if (!stage) return;
+  slide(stage);
   if (!avatar) return void load();
   if (!stage.contains(avatar.canvas)) stage.prepend(avatar.canvas);
-  // L'anneau suit la mesure regardée : les pas ou l'eau. Le poids n'a pas d'objectif, il se vide.
+  // L'anneau suit la mesure regardée : l'eau, sinon les pas. Le poids n'a pas d'objectif, il se vide.
   avatar.set({ weights: 0, water: water() / app.state.waterGoal }[current()] ?? (app.state.steps[app.today] ?? 0) / app.state.stepGoal);
   avatar.start();
+}
+// Le chiffre s'ouvre ou se ferme : la scène change de hauteur d'un coup, puis tout glisse à sa place sans redessiner le bonhomme.
+function slide(stage) {
+  const from = tall, to = tall = stage.offsetHeight, time = { duration: 380, easing: EASE };
+  if (!from || !to || from === to || calm.matches) return;
+  for (const b of stage.querySelectorAll('.bubble')) b.animate([{ translate: `0 ${Math.round(b.offsetTop * (from / to - 1))}px` }, { translate: '0 0' }], time);
+  avatar?.canvas.animate([{ transform: `scale(${from / to})` }, { transform: 'none' }], time);
 }
 async function load() {
   if (loading || failed) return;

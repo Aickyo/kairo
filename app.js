@@ -9,7 +9,7 @@ import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
-import { viewHealth, placeAvatar, retryAvatar, runShortcut, choose } from './health.js';
+import { viewHealth, placeAvatar, retryAvatar, runShortcut, choose, current, unpick } from './health.js';
 import { createHero } from './hero.js';
 import { initGestures, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
@@ -34,6 +34,7 @@ app.render = function render() {
   if (app.list && !L.SMART.includes(app.list) && ![...app.state.areas, ...app.state.projects].some(x => x.id === app.list)) app.list = null;
   const screen = `${app.tab}/${app.list}`, fresh = screen !== shown, before = fresh ? null : capture();
   shown = screen;
+  if (fresh) unpick();
   $('#view').innerHTML = VIEWS[app.tab]();
   if (app.tab === 'calendar' && fitCalendar()) $('#view').innerHTML = VIEWS.calendar();
   for (const d of document.querySelectorAll('#view details')) d.open = opened.includes(d.dataset.keep);
@@ -125,7 +126,7 @@ const ACTIONS = {
   back: () => go(() => { app.list = backTarget(); app.trail.pop(); }, -1),
   'train-way': () => { setWay(way() === 'paris' ? 'mitry' : 'paris'); app.render(); },
   'train-retry': () => syncTrains(true),
-  'health-pick': el => { choose(el.dataset.m); app.render(); },
+  'health-pick': el => { choose(current() === el.dataset.m ? null : el.dataset.m); app.render(); },
   'steps-run': runShortcut,
   'avatar-retry': retryAvatar,
   add: () => (app.tab === 'tasks' ? openMenu() : addHere()),

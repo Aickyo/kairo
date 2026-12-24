@@ -43,7 +43,7 @@ export async function createAvatar(calm) {
       }`,
   }), .002);
 
-  const { scene: me, animations } = await new GLTFLoader().loadAsync(new URL('3d/bonhomme.glb', import.meta.url).href);
+  const { scene: me, animations } = await new GLTFLoader().loadAsync(new URL('3d/bonhomme.glb?2', import.meta.url).href);
   const faces = [];
   me.traverse(o => {
     if (!o.isMesh) return;
