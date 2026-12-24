@@ -4,7 +4,7 @@ import * as L from './logic.js';
 import { app, $, esc } from './store.js';
 import { calm } from './motion.js';
 
-const STORE = 'kairo:rer', KEY = 'kairo:prim', FRESH = 50000, CALM = 10 * 60000, OLD = 5 * 60000, WIDTH = 14;
+const STORE = 'kairo:rer', KEY = 'kairo:prim', FRESH = 50000, CALM = 10 * 60000, OLD = 5 * 60000;
 const API = 'https://prim.iledefrance-mobilites.fr/marketplace/', LINE = 'v2/navitia/lines/line:IDFM:C01743/line_reports';
 // La gare a plusieurs codes : la zone des trains d'abord, puis le pôle entier. On garde celui qui répond.
 const STOPS = ['STIF:StopArea:SP:46725:', 'STIF:StopArea:SP:68916:'];
@@ -69,23 +69,24 @@ export async function refreshTrains(force = false) {
 
 /* ---------- Le panneau ---------- */
 
-const flaps = (name, text, size) => `<span class="flaps" data-flaps="${name}">${[...text.padEnd(size)].slice(0, size).map(c => (c === ':' ? '<em>:</em>' : `<i><b>${esc(c)}</b><b>${esc(c)}</b></i>`)).join('')}</span>`;
+// Le <u> invisible donne à chaque case la largeur de sa lettre : la destination s'écrit comme un mot normal.
+const flaps = (name, text) => `<span class="flaps" data-flaps="${name}">${[...text].map(c => (c === ':' ? '<em>:</em>' : `<i><b>${esc(c)}</b><b>${esc(c)}</b><u>${esc(c)}</u></i>`)).join('')}</span>`;
 export const state = t => (t.off ? 'Supprimé' : t.late > 0 ? `Retard ${t.late} min` : t.live ? "À l'heure" : 'Horaire prévu');
 const SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 19V5M4.500 8.500 8 5l3.500 3.500M16 5v14M12.500 15.500 16 19l3.500-3.500"/></svg>';
 
 export function trainBoard() {
   const list = trains(), t = list.find(x => !x.off), after = t ? list.slice(list.indexOf(t) + 1, list.indexOf(t) + 3) : [], min = t ? L.minutesTo(t.at, Date.now()) : 0;
   const info = !t ? '' : isOld() ? `<span class="old">Horaires de ${readAt()}</span>` : `<span class="${t.late > 0 ? 'late' : t.live ? 'live' : ''}">${state(t)}</span>`;
-  const wait = !t ? '' : min < 1 ? '<strong class="now">Départ</strong>' : min < 60 ? `<strong>${flaps('min', String(min).padStart(2), 2)}<small>min</small></strong>` : `<strong><small>dans ${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}</small></strong>`;
+  const wait = !t ? '' : min < 1 ? '<strong class="now">Départ</strong>' : min < 60 ? `<strong>${flaps('min', String(min))}<small>min</small></strong>` : `<strong class="far">${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}</strong>`;
   const label = t ? `Prochain RER B vers ${wayName()} : ${clock(t.at)}, ${esc(t.to)}, dans ${min} minutes, ${state(t)}${t.track ? `, voie ${esc(t.track)}` : ''}. Voir les suivants` : '';
-  const [text, note, act] = t ? [L.shortStop(t.to, WIDTH), '', 'trains'] : !key ? ['À BRANCHER', 'Touche pour ajouter ta clé', 'train-key']
-    : failed === 'key' ? ['CLÉ REFUSÉE', 'Touche pour la corriger', 'train-key'] : failed === 'limit' ? ['EN PAUSE', 'Limite du jour atteinte', 'train-retry']
-    : failed ? ['HORS LIGNE', 'Touche pour réessayer', 'train-retry'] : cache?.at ? ['PAS DE DÉPART', 'Touche pour actualiser', 'train-retry'] : ['PATIENTEZ', 'Lecture des horaires…', 'train-retry'];
+  const [text, note, act] = t ? [t.to, '', 'trains'] : !key ? ['À brancher', 'Touche pour ajouter ta clé', 'train-key']
+    : failed === 'key' ? ['Clé refusée', 'Touche pour la corriger', 'train-key'] : failed === 'limit' ? ['En pause', 'Limite du jour atteinte', 'train-retry']
+    : failed ? ['Hors ligne', 'Touche pour réessayer', 'train-retry'] : cache?.at ? ['Pas de départ', 'Touche pour actualiser', 'train-retry'] : ['Un instant', 'Lecture des horaires…', 'train-retry'];
   return `<section class="board" data-k="board" aria-label="RER B à Villeparisis">
     <div class="board-top"><b class="line-b">B</b><h2>Villeparisis</h2>${alerts().length ? '<span class="alert">Trafic perturbé</span>' : ''}<button type="button" data-act="train-way" aria-label="Vers ${wayName()}. Changer de sens">${wayName()}${SWAP}</button></div>
     <button type="button" class="board-main" data-act="${act}" aria-label="${label || `${text}. ${note}`}">
-      <span class="board-time">${flaps('time', t ? clock(t.at) : '--:--', 5)}${wait}</span>
-      ${flaps('dest', text, WIDTH)}
+      <span class="board-time">${flaps('time', t ? clock(t.at) : '--:--')}${wait}</span>
+      ${flaps('dest', text)}
       <span class="board-info">${t ? `${t.track ? `<b>Voie ${esc(t.track)}</b>` : ''}${info}<span class="then">${after.map(x => (x.off ? `<s>${clock(x.at)}</s>` : clock(x.at))).join('<u></u>')}</span>` : `<span>${note}</span>`}</span>
     </button></section>`;
 }
@@ -97,15 +98,15 @@ let last = {}, from = {}, until = 0, run = 0;
 
 const letter = (cell, i, c) => { cell.children[i].textContent = c; };
 async function turn(cell, old, now, delay, mine) {
-  const wheel = /[\d]/.test(now) ? DIGITS : WHEEL, steps = [...Array(2 + Math.floor(Math.random() * 3))].map(() => wheel[Math.floor(Math.random() * wheel.length)]).concat(now);
+  const wheel = /\d/.test(now) ? DIGITS : now === now.toLowerCase() ? WHEEL.toLowerCase() : WHEEL, steps = [...Array(2 + Math.floor(Math.random() * 3))].map(() => wheel[Math.floor(Math.random() * wheel.length)]).concat(now);
   const [hi, lo] = cell.children, half = (part, c) => { const el = part.cloneNode(); el.textContent = c; el.className = 'flap'; cell.append(el); return el; };
   letter(cell, 0, old); letter(cell, 1, old);
   await new Promise(r => setTimeout(r, delay));
   for (const next of steps) {
     if (mine !== run || !cell.isConnected) return;
     const top = half(hi, old), low = half(lo, next);
-    low.style.clipPath = 'inset(50% 0 0 0)';
-    top.style.clipPath = 'inset(0 0 50% 0)';
+    low.style.clipPath = 'inset(50% -6px 0)';
+    top.style.clipPath = 'inset(0 -6px 50%)';
     letter(cell, 0, next);
     top.animate([{ transform: 'perspective(160px) rotateX(0)' }, { transform: 'perspective(160px) rotateX(-90deg)' }], { duration: 65, easing: 'ease-in', fill: 'forwards' });
     low.animate([{ transform: 'perspective(160px) rotateX(90deg)' }, { transform: 'perspective(160px) rotateX(0)' }], { duration: 65, delay: 65, easing: 'ease-out', fill: 'both' });

@@ -546,10 +546,3 @@ export function readAlerts(raw) {
 }
 export const minutesTo = (at, now) => Math.floor(at / 60000) - Math.floor(now / 60000);
 export const nextTrains = (list, way, now) => (list ?? []).filter(t => t.way === way && minutesTo(t.at, now) >= 0);
-// Un nom de gare qui tient sur le panneau : « Saint-Rémy-lès-Chevreuse » devient « ST-RÉMY-LÈS ».
-export function shortStop(name, size) {
-  const text = name.replace(/\bSaint\b/g, 'St').replace(/ - /g, ' ').toUpperCase();
-  if (text.length <= size) return text;
-  const cut = text.slice(0, size + 1), at = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('-'));
-  return (at > 2 ? cut.slice(0, at) : text.slice(0, size)).replace(/[- ]+(L[ÈE]S|DE|DU|LA|LE)?$/, '');
-}
