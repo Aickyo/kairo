@@ -20,8 +20,8 @@ let shown = ''; // écran affiché
 
 app.render = function render() {
   const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
-  $('#nav').innerHTML = `<b class="logo">Kairo</b>${TABS.slice(0, 2).map(link).join('')}
-    <button type="button" class="fab" data-act="add" aria-label="Ajouter">${ICON.plus}<span>Ajouter</span></button>${TABS.slice(2).map(link).join('')}`;
+  $('#nav').innerHTML = `<b class="logo">Kairo</b>${TABS.map(link).join('')}`;
+  $('#fab').hidden = app.tab !== 'tasks' || app.list === 'done' || editing();
 
   // On garde le focus clavier et les sections dépliées d'un rendu à l'autre.
   const focus = document.activeElement?.closest?.('#view [data-act]');

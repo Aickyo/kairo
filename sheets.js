@@ -59,14 +59,7 @@ export function openEditor(values = {}) {
   if (!draft.id) $('#f-title').focus();
 }
 
-// Le bouton + tient compte de l'endroit où l'on est.
-export function addHere() {
-  const { tab, list, today, state } = app;
-  if (tab === 'routines') return openEditor({ repeat: true });
-  if (tab !== 'tasks') return openEditor({ date: today });
-  const home = state.areas.concat(state.projects).some(x => x.id === list) ? list : '';
-  openEditor({ home, urgent: list === 'urgent', date: list === 'today' ? today : null });
-}
+export const addHere = () => openEditor(app.tab === 'routines' ? { repeat: true } : { date: app.today });
 
 const withSection = id => { const t = app.state.tasks.find(x => x.id === id); return { home: t.section ? `${t.home}#${t.section}` : t.home }; };
 export function editItem(kind, id) {

@@ -1,8 +1,8 @@
 // Le bouton + de l'onglet Tâches : un menu pour tout créer, ou à faire glisser jusqu'à l'endroit voulu.
 import { app, $, esc, ICON, LISTS } from './store.js';
-import { editing } from './tasks.js';
 
-const view = $('#view'), nav = $('#nav');
+const view = $('#view'), nav = $('#nav'), fab = $('#fab');
+fab.innerHTML = ICON.plus;
 let does = {}, d = null, menu = null, swallow = false;
 export const adding = () => !!d?.on;
 export function initPlus(actions) { does = actions; }
@@ -28,9 +28,8 @@ export function openMenu({ area = '' } = {}) {
     <p class="tip">Tu peux aussi faire glisser + où tu veux</p></div>`;
   document.body.append(menu);
   document.body.classList.add('adding');
-  const box = menu.firstElementChild, fab = nav.querySelector('.fab').getBoundingClientRect();
-  if (innerWidth < 900) box.style.bottom = `${innerHeight - fab.top + 16}px`;
-  else Object.assign(box.style, { left: `${fab.left}px`, top: `${fab.bottom + 10}px`, transform: 'none' });
+  const box = menu.firstElementChild, r = fab.getBoundingClientRect();
+  Object.assign(box.style, { right: `${menu.clientWidth - r.right}px`, bottom: `${menu.clientHeight - r.top + 14}px` });
   box.querySelector('button').focus({ preventScroll: true });
   menu.addEventListener('click', e => {
     const type = e.target.closest('[data-type]')?.dataset.type;
@@ -44,9 +43,9 @@ addEventListener('keydown', e => { if (e.key === 'Escape' && menu) closeMenu(); 
 
 /* ---------- Faire glisser le bouton ---------- */
 
-nav.addEventListener('pointerdown', e => {
+fab.addEventListener('pointerdown', e => {
   swallow = false;
-  if (d || !e.isPrimary || e.button || !e.target.closest('.fab') || app.tab !== 'tasks' || app.list === 'done' || editing()) return;
+  if (d || !e.isPrimary || e.button) return;
   d = { x: e.clientX, y: e.clientY, on: false };
 });
 addEventListener('pointermove', e => {
@@ -65,7 +64,7 @@ function finish(e) {
   mark(null);
   bubble?.remove();
   line?.remove();
-  nav.querySelector('.lent')?.classList.remove('lent');
+  fab.classList.remove('lent');
   d = null;
   if (!on) return;
   swallow = true;
@@ -83,7 +82,7 @@ function start() {
   d.bubble = Object.assign(document.createElement('div'), { className: 'plus-bubble', innerHTML: `<span></span><i>${ICON.plus}</i>` });
   d.line = Object.assign(document.createElement('div'), { className: 'drop-line', hidden: true });
   document.body.append(d.line, d.bubble);
-  nav.querySelector('.fab').classList.add('lent');
+  fab.classList.add('lent');
   navigator.vibrate?.(12);
   scrollEdges();
 }
@@ -115,8 +114,9 @@ function slotNear(y) {
   return best;
 }
 function aim() {
-  const { cx, cy, bubble, line } = d, n = nav.getBoundingClientRect();
-  const home = cx > n.left - 8 && cx < n.right + 8 && cy > n.top - 8 && cy < n.bottom + 40;
+  const { cx, cy, bubble, line } = d, on = (el, m) => { const r = el.getBoundingClientRect(); return cx > r.left - m && cx < r.right + m && cy > r.top - m && cy < r.bottom + m; };
+  // Reposé sur sa place ou sur la barre : on annule.
+  const home = on(fab, 4) || on(nav, 12);
   const row = home ? null : rowUnder(cx, cy, ['area', 'project', 'deck']), slot = home || row ? null : slotNear(cy);
   const any = !home && !row && !slot && LISTS[app.list] && app.list !== 'all';
   mark(row?.el ?? null);
