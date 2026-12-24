@@ -111,12 +111,12 @@ const ACTIONS = {
   edit: el => (app.tab === 'tasks' && app.list ? startEdit(el.dataset.id) : editItem(el.dataset.kind, el.dataset.id)),
   toggle: el => {
     const { kind, id, key, day } = el.dataset;
-    const before = L.progress(app.state, app.today, app.today).done;
+    const before = L.progress(app.state, app.today, app.today).done, orb = el.matches('.orb'), old = orb && snapshot();
     L.toggle(app.state, kind, id, key, day, new Date());
     navigator.storage?.persist?.();
     save();
     // La case se remplit, puis la ligne s'en va.
-    const line = el.closest('#view .row:not(.habit)');
+    const line = el.closest('#view .row');
     if (line && !calm.matches) {
       const on = el.classList.toggle('on');
       el.setAttribute('aria-checked', on);
@@ -124,7 +124,9 @@ const ACTIONS = {
       settleRows();
     } else {
       app.render();
-      pop($(`#view .slot-pill[data-key="${CSS.escape(key)}"]`));
+      if (kind === 'routine') pop($(`#view .orb[data-id="${CSS.escape(id)}"]`));
+      // L'anneau est déjà passé à la prise suivante : on ne peut plus le retoucher pour décocher.
+      if (orb && $(`#view .orb[data-id="${CSS.escape(id)}"]`)?.dataset.key !== key) toast('Prise cochée', undoTo(old));
     }
     if (L.progress(app.state, app.today, app.today).done > before) { hero.flow(); pop($('#view .score')); }
   },

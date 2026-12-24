@@ -2,7 +2,7 @@
 import * as L from './logic.js';
 import { app, esc, ICON } from './store.js';
 import * as agenda from './agenda.js';
-import { weather, weatherIcon, describe, nextHours } from './weather.js';
+import { weather, weatherIcon, describe } from './weather.js';
 import { row, head, fold } from './parts.js';
 
 export function viewToday() {
@@ -15,9 +15,9 @@ export function viewToday() {
   const date = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   const step = next
-    ? `<div class="glass"><button type="button" class="glass-text" data-act="edit" data-kind="${next.kind}" data-id="${esc(next.id)}"><span class="spectrum">${next.lateFrom ? 'En retard' : next.time || "Aujourd'hui"}</span><b>${esc(next.title)}</b></button>
+    ? `<div class="glass step"><button type="button" class="glass-text" data-act="edit" data-kind="${next.kind}" data-id="${esc(next.id)}"><span class="spectrum">${next.lateFrom ? 'En retard' : next.time || "Aujourd'hui"}</span><b>${esc(next.title)}</b></button>
         <button type="button" class="go" data-act="toggle" data-kind="${next.kind}" data-id="${esc(next.id)}" data-key="${esc(next.key)}" data-day="${today}" aria-label="C'est fait : ${esc(next.title)}">${ICON.check}</button></div>`
-    : `<div class="glass"><div class="glass-text"><span class="spectrum">${total ? 'Tout est coché' : 'Rien de prévu'}</span><b>${total ? 'Journée bouclée' : 'Ta journée est libre'}</b></div></div>`;
+    : `<div class="glass step"><div class="glass-text"><span class="spectrum">${total ? 'Tout est coché' : 'Rien de prévu'}</span><b>${total ? 'Journée bouclée' : 'Ta journée est libre'}</b></div></div>`;
 
   const ahead = hide['home:agenda'] ? { whole: [], items: [] } : L.dayAhead(agenda.eventsOn(today), today, time);
   const busy = ahead.whole.length + ahead.items.length > 0;
@@ -28,7 +28,7 @@ export function viewToday() {
       ${notice(now, total)}
       ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
       ${tiles.length ? `<div class="tiles n${tiles.length}" data-k="tiles">${tiles.join('')}</div>` : ''}
-      ${hide['home:routines'] ? '' : routineStrip(all.filter(o => o.kind === 'routine'))}</div>`;
+      ${hide['home:routines'] ? '' : routineStrip(all.filter(o => o.kind === 'routine'), time)}</div>`;
 }
 
 const title = (label, act, data, link) => `<div class="strip-head" data-k="h-${act}${esc(data)}"><h2>${label}</h2><button type="button" class="link" data-act="${act}"${data}>${link}</button></div>`;
@@ -39,12 +39,11 @@ const ml = n => `${n.toLocaleString('fr-FR')} ml`;
 function waterWidget(time) {
   const { state, today } = app, drunk = state.water[today] ?? 0, goal = state.waterGoal, glass = state.waterGlass;
   const part = Math.round(drunk / goal * 100), at = L.nextDrink(state, today, time);
-  const advice = drunk >= goal || !at ? '' : at <= time ? "C'est l'heure d'un verre" : `Prochain vers ${at}`;
-  return `<section class="water" aria-label="Eau"><div class="water-top"><span>Eau · ${part}&nbsp;%</span>${L.lastSip(state, today) ? `<button type="button" data-act="undrink" aria-label="Annuler le dernier ajout">${ICON.undo}</button>` : ''}</div>
-    <button type="button" class="water-main" data-act="water" aria-label="${ml(drunk)} sur ${ml(goal)}. Voir le détail"><span class="cup"><span class="cup-in"><i data-fill="water" style="--p:${Math.min(100, part)}%"></i></span>
-      <svg viewBox="0 0 70 160" preserveAspectRatio="none" aria-hidden="true"><path d="M3 3 12 157H58L67 3"/></svg></span>
-      <span class="water-text"><strong>${ml(drunk)}</strong><b>${drunk >= goal ? 'Objectif atteint' : `${ml(goal - drunk)} restants`}</b><small>${advice}</small></span></button>
-    <div class="water-add">${[glass, glass * 2].map((n, i) => `<button type="button" class="${i ? '' : 'main'}" data-act="drink" data-ml="${n}" aria-label="Ajouter ${n} ml">+${n}</button>`).join('')}</div></section>`;
+  const under = drunk >= goal ? 'Objectif atteint' : at && at <= time ? "C'est l'heure d'un verre" : `sur ${ml(goal)}`;
+  return `<section class="water" aria-label="Eau">
+    <button type="button" class="water-main" data-act="water" aria-label="${ml(drunk)} sur ${ml(goal)}. Voir le détail"><span class="water-text"><small>Eau · ${part}&nbsp;%</small><strong>${ml(drunk)}</strong><b>${under}</b></span>
+      <span class="cup"><span class="cup-in"><i data-fill="water" style="--p:${Math.min(100, part)}%"></i></span><svg viewBox="0 0 70 130" preserveAspectRatio="none" aria-hidden="true"><path d="M3 3 12 127H58L67 3"/></svg></span></button>
+    <div class="water-add"><button type="button" class="main" data-act="drink" data-ml="${glass}">+${glass} ml</button>${L.lastSip(state, today) ? `<button type="button" class="undo" data-act="undrink" aria-label="Annuler le dernier ajout">${ICON.undo}</button>` : ''}</div></section>`;
 }
 
 /* ---------- Météo ---------- */
@@ -55,8 +54,7 @@ function weatherWidget() {
   const { current: c, daily: d } = data, [kind, label] = describe(c.weather_code, c.is_day);
   return `<button type="button" class="sky sky-${c.is_day ? kind : 'night'}" data-act="weather" aria-label="Météo, ${esc(place.name)} : ${Math.round(c.temperature_2m)} degrés, ${label}. Voir le détail">
     <span class="sky-top"><b>${esc(place.name)}</b>${weatherIcon(c.weather_code, c.is_day)}</span>
-    <span class="sky-main"><strong>${Math.round(c.temperature_2m)}°</strong><span><b>${label}</b><small>${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°</small></span></span>
-    <span class="sky-hours">${nextHours(data, 4).slice(1).map(h => `<span><small>${h.hour}</small>${weatherIcon(h.code, h.isDay)}<b>${h.temp}°</b></span>`).join('')}</span></button>`;
+    <span class="sky-main"><strong>${Math.round(c.temperature_2m)}°</strong><span><b>${label}</b><small>${Math.round(d.temperature_2m_min[0])}° / ${Math.round(d.temperature_2m_max[0])}°</small></span></span></button>`;
 }
 
 /* ---------- Agenda, dans le bandeau ---------- */
@@ -126,25 +124,32 @@ export function restorePage(fresh) {
   tint(box);
 }
 
-/* ---------- Routines : une ligne chacune, le rond se remplit au fil des prises ---------- */
+/* ---------- Routines : un anneau chacune, un arc par prise ---------- */
 
 const tone = time => (!time ? 'day' : time < '11:00' ? 'morning' : time < '17:00' ? 'day' : 'evening');
 
-function routineStrip(list) {
+const TONES = { morning: '#ffb347', day: '#5cc8f2', evening: '#b39bff' };
+
+// Les prises autour de l'anneau : pleines une fois faites, grises si on les passe.
+function arcs(slots) {
+  const part = 100 / slots.length, gap = slots.length > 1 ? 2.5 : 0;
+  return `conic-gradient(${slots.map((s, i) => {
+    const color = TONES[tone(s.time)], from = i * part, to = from + part;
+    return `#0000 ${from}% ${from + gap}%, ${s.skipped ? '#3a3a42' : s.done ? color : `color-mix(in srgb, ${color} 28%, #000)`} ${from + gap}% ${to - gap}%, #0000 ${to - gap}% ${to}%`;
+  }).join(', ')})`;
+}
+
+function routineStrip(list, time) {
   if (!list.length) return '';
-  const { state, today } = app, groups = [...new Set(list.map(o => o.id))].map(id => list.filter(o => o.id === id));
-  const data = o => `data-act="toggle" data-kind="routine" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${today}" role="checkbox"`;
-  const line = slots => {
-    const o = slots[0], due = slots.filter(s => !s.skipped), done = due.filter(s => s.done).length, all = due.length > 0 && done === due.length;
-    const next = due.find(s => !s.done) ?? slots.at(-1), n = L.streak(state, state.routines.find(r => r.id === o.id), today);
-    const under = slots.length > 1 ? '' : `<small>${o.skipped ? "Pas aujourd'hui" : o.time || 'Dans la journée'}</small>`;
-    return `<li class="row habit ${tone(o.time)}${all || !due.length ? ' done' : ''}" data-k="r-${esc(o.id)}" data-id="${esc(o.id)}" data-right="${due.some(s => !s.done) ? 'toggle' : 'reopen'}" data-left="skip"><div class="row-in">
-      <button type="button" class="ring${all ? ' full' : ''}" ${data(next)} aria-checked="${all}" aria-label="${esc(o.title)}, ${done} sur ${due.length}"><i data-fill="r-${esc(o.id)}" style="--p:${due.length ? Math.round(done / due.length * 100) : 0}%">${ICON.check}</i></button>
-      <div class="habit-text"><button type="button" class="row-text" data-act="edit" data-kind="routine" data-id="${esc(o.id)}"><b>${esc(o.title)}</b>${under}</button>
-      ${slots.length > 1 ? `<div class="slots">${slots.map(s => `<button type="button" class="slot-pill ${tone(s.time)}${s.done ? ' on' : ''}${s.skipped ? ' skipped' : ''}" ${data(s)} aria-checked="${s.done}" aria-label="${esc(o.title)}, ${s.time || 'dans la journée'}${s.skipped ? ', passée' : ''}">${s.done ? ICON.check : ''}${s.time || 'Libre'}</button>`).join('')}</div>` : ''}</div>
-      ${n > 1 ? `<span class="run"><b>${n}</b> jours de suite</span>` : ''}</div></li>`;
+  const groups = [...new Set(list.map(o => o.id))].map(id => list.filter(o => o.id === id));
+  const ring = slots => {
+    const due = slots.filter(s => !s.skipped), done = due.filter(s => s.done).length, full = due.length > 0 && done === due.length;
+    const o = L.nextStep(slots, time) ?? due.at(-1) ?? slots.at(-1), state = full ? 'terminée' : due.length ? `${done} sur ${due.length}, ${o.time || 'dans la journée'}` : "pas aujourd'hui";
+    return `<li class="habit ${tone(o.time)}${full ? ' full' : ''}${due.length ? '' : ' off'}" data-k="r-${esc(o.id)}">
+      <button type="button" class="orb" data-act="toggle" data-kind="routine" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${app.today}" role="checkbox" aria-checked="${full}" aria-label="${esc(o.title)}, ${state}"><i style="background:${arcs(slots)}"></i>${full ? ICON.check : `<span>${due.length ? o.time || 'Libre' : 'Repos'}</span>`}</button>
+      <button type="button" class="habit-name" data-act="edit" data-kind="routine" data-id="${esc(o.id)}"><span>${esc(o.title)}</span></button></li>`;
   };
-  return `<section>${title(`Routines <span>${list.filter(o => o.done).length} sur ${list.filter(o => !o.skipped).length}</span>`, 'routines', '', 'Gérer')}<ul class="list">${groups.map(line).join('')}</ul></section>`;
+  return `<section>${title(`Routines <span>${list.filter(o => o.done).length} sur ${list.filter(o => !o.skipped).length}</span>`, 'routines', '', 'Gérer')}<ul class="habits" style="--n:${groups.length < 5 ? groups.length : groups.length < 7 ? 3 : 4}">${groups.map(ring).join('')}</ul></section>`;
 }
 
 /* ---------- Tâches ---------- */
