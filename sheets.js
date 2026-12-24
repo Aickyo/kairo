@@ -3,6 +3,7 @@ import * as L from './logic.js';
 import * as agenda from './agenda.js';
 import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } from './store.js';
 import * as W from './weather.js';
+import * as T from './train.js';
 import { eventRow } from './parts.js';
 import { homeOptions } from './tasks.js';
 import { calm, EASE } from './motion.js';
@@ -329,6 +330,40 @@ function openWeather() {
     <button type="button" class="quiet wide" data-act="city">Changer de ville</button></div>`);
 }
 
+const plain = html => new DOMParser().parseFromString(html.replace(/<(br|\/p)[^>]*>/g, ' '), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+function openTrains() {
+  const list = T.trains().slice(0, 8), now = Date.now();
+  openSheet(`<div class="sheet-body">${sheetHead('RER B, Villeparisis')}
+    <div class="segmented">${['paris', 'mitry'].map(w => press(T.way() === w, 'train-to', `Vers ${T.wayName(w)}`, ` data-way="${w}"`)).join('')}</div>
+    ${list.length ? `<ul class="trains">${list.map(t => { const min = L.minutesTo(t.at, now); return `<li class="${t.off ? 'off' : ''}"><b>${T.clock(t.at)}</b><span>${esc(t.to)}<small class="${t.off || t.late ? 'late' : ''}">${T.state(t)}${t.track ? ` · voie ${esc(t.track)}` : ''}</small></span><em>${t.off ? '' : min < 1 ? 'Départ' : min < 60 ? `${min} min` : ''}</em></li>`; }).join('')}</ul>` : '<p class="hint">Aucun départ connu dans ce sens pour le moment.</p>'}
+    ${T.alerts().map(a => `<details class="traffic" data-keep="${esc(a.title)}"><summary>${esc(a.title)}</summary><p>${esc(plain(a.text))}</p></details>`).join('')}
+    <p class="hint">${T.readAt() ? `Horaires lus à ${T.readAt()}. ` : ''}Données Île-de-France Mobilités.</p>
+    <button type="button" class="quiet wide" data-act="train-key">Ma clé des horaires</button></div>`, openTrains);
+}
+
+function openTrainKey(message = '') {
+  openSheet(`<form method="dialog" id="train-key">${sheetHead('Horaires du RER')}
+    ${T.hasKey() ? '' : `<ol class="steps"><li><b>Ouvre le site officiel</b><p><a href="https://prim.iledefrance-mobilites.fr" target="_blank" rel="noopener">prim.iledefrance-mobilites.fr</a>, puis « Connexion ». Crée ton compte, c'est gratuit.</p></li><li><b>Crée ta clé</b><p>Dans ton menu personnel, ouvre la page des jetons d'API et touche « Générer ». Copie la clé tout de suite : elle ne s'affiche qu'une fois.</p></li><li><b>Colle-la ici</b></li></ol>`}
+    <label class="field"><span class="label">${T.hasKey() ? 'Remplacer la clé' : 'Clé des horaires'}</span><input name="key" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" placeholder="${T.hasKey() ? 'Une clé est déjà enregistrée' : 'Colle ta clé'}"></label>
+    ${message ? `<p class="hint warn" role="alert">${message}</p>` : ''}
+    <button class="pill full">Enregistrer<i>${ICON.check}</i></button>
+    <p class="hint">Ta clé reste sur cet appareil. Elle n'est envoyée qu'à Île-de-France Mobilités.</p>
+    ${T.hasKey() ? '<div class="chips"><button type="button" class="danger" data-act="train-forget">Retirer la clé</button></div>' : ''}</form>`);
+}
+async function saveTrainKey(value) {
+  // Un en-tête web n'accepte que des caractères simples : une clé mal copiée est refusée tout de suite.
+  if (!/^[\x21-\x7e]{8,}$/.test(value)) return problem('Colle la clé entière, sans espace.', '#train-key [name=key]');
+  T.setKey(value);
+  toast('Vérification de la clé…');
+  await T.refreshTrains(true);
+  app.render();
+  const why = T.problemNow();
+  if (!$('#train-key')) return;
+  if (why === 'key') return openTrainKey('Clé refusée. Vérifie que tu l\'as copiée en entier.');
+  sheet.close();
+  toast(why ? 'Clé enregistrée. Les horaires arriveront dès que le service répondra.' : 'Horaires branchés');
+}
+
 let cities = [];
 function openCity(query = '', message = '') {
   openSheet(`<form method="dialog" id="city">${sheetHead('Ville de la météo')}
@@ -426,7 +461,7 @@ export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
   display: openDisplay, calendars: openCalendars,
-  water: openWater, weather: openWeather, city: () => { cities = []; openCity(); }, locate,
+  water: openWater, weather: openWeather, trains: openTrains, 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
   'cal-color': el => { palette = palette === el.dataset.id ? '' : el.dataset.id; openAgenda(); },
   'cal-pick': el => { palette = ''; agenda.setPref(el.dataset.id, { color: el.dataset.color }, app.today); app.render(); openAgenda(); },
@@ -548,6 +583,7 @@ sheet.addEventListener('submit', e => {
   if (e.target.id === 'section') return saveSection(String(data.get('title')).trim());
   if (e.target.id === 'evening') return addTomorrow(String(data.get('next')).trim());
   if (e.target.id === 'city') return findCity(String(data.get('q')).trim());
+  if (e.target.id === 'train-key') return saveTrainKey(String(data.get('key')).trim());
   if (e.target.id === 'agenda') return saveAgenda(String(data.get('key')).trim());
   if (e.target.id === 'welcome') {
     app.state.name = String(data.get('name')).trim();

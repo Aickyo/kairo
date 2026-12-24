@@ -4,6 +4,7 @@ import { app, esc, ICON } from './store.js';
 import * as agenda from './agenda.js';
 import { weather, weatherIcon, describe } from './weather.js';
 import { row, head, fold } from './parts.js';
+import { trainBoard } from './train.js';
 
 export function viewToday() {
   const { state, today } = app, { hide } = state;
@@ -28,6 +29,7 @@ export function viewToday() {
       ${notice(now, total)}
       ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
       ${tiles.length ? `<div class="tiles n${tiles.length}" data-k="tiles">${tiles.join('')}</div>` : ''}
+      ${hide['home:rer'] ? '' : trainBoard()}
       ${hide['home:routines'] ? '' : routineStrip(all.filter(o => o.kind === 'routine'), time)}</div>`;
 }
 

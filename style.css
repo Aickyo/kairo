@@ -210,6 +210,52 @@ summary span { font-weight: 400; margin-left: 6px; }
 .strip-head h2 { font-size: 21px; font-weight: 660; }
 .strip-head h2 span { margin-left: 6px; font-size: 15px; font-weight: 500; letter-spacing: -.01em; color: var(--faint); }
 
+/* RER : le panneau de gare */
+.board { margin-top: 10px; padding: 12px 14px 14px; border-radius: 28px; background: radial-gradient(120% 90% at 100% 0, #23407d 0, #0000 60%), linear-gradient(160deg, #101a36, #0a0e1d); border: 1px solid #ffffff14; }
+.board-top { display: flex; align-items: center; gap: 9px; }
+.board-top h2 { min-width: 0; flex: 1; font-size: 16px; font-weight: 640; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line-b { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #3c91dc; color: #fff; font-size: 15px; font-weight: 740; }
+.board-top button { position: relative; flex: none; min-height: 34px; padding: 0 9px 0 13px; display: flex; align-items: center; gap: 5px; border-radius: 99px; background: #ffffff1c; font-size: 14px; font-weight: 600; }
+.board-top button::after { content: ''; position: absolute; inset: -6px; }
+.board-top button svg { width: 17px; height: 17px; }
+.alert { flex: none; font-size: 12.5px; font-weight: 600; color: #ffb27d; }
+.board-main { width: 100%; margin-top: 12px; display: grid; gap: 8px; text-align: left; }
+.board-time { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.board-time strong { display: flex; align-items: baseline; gap: 6px; font-weight: 640; }
+.board-time small { font-size: 15px; font-weight: 600; color: #b9c6e4; }
+.board-time .now { font-size: 22px; color: #ffd45e; animation: blink 1.1s steps(2, jump-none) infinite; }
+@keyframes blink { to { opacity: .25; } }
+.flaps { display: flex; gap: 2px; align-items: center; }
+.flaps i { position: relative; flex: none; width: var(--w); height: var(--h); border-radius: 5px; background: linear-gradient(#262a36 50%, #1b1e28 50%); font: 640 var(--s)/var(--h) ui-rounded, "SF Pro Rounded", system-ui, sans-serif; font-variant-numeric: tabular-nums; text-align: center; overflow: hidden; }
+.flaps i::after { content: ''; position: absolute; z-index: 3; left: 0; right: 0; top: calc(50% - .5px); height: 1px; background: #05070d; }
+.flaps i b { position: absolute; inset: 0; font-weight: inherit; white-space: pre; clip-path: inset(0 0 50% 0); }
+.flaps i b:nth-child(2) { clip-path: inset(50% 0 0 0); }
+.flaps i .flap { z-index: 2; border-radius: 5px; background: linear-gradient(#2d3240 50%, #20242f 50%); }
+.flaps em { width: 9px; text-align: center; font: 640 26px/1 system-ui, sans-serif; color: #ffd45e; }
+[data-flaps=time] { --w: 33px; --h: 48px; --s: 34px; color: #ffd45e; }
+[data-flaps=min] { --w: 27px; --h: 38px; --s: 26px; color: #fff; }
+[data-flaps=dest] { --w: auto; --h: 30px; --s: 17px; }
+[data-flaps=dest] i { flex: 1 1 0; min-width: 0; }
+[data-flaps=dest] i::after { background: #05070d80; }
+@media (max-width: 350px) { .board { padding: 12px; } .alert { font-size: 0; width: 9px; height: 9px; border-radius: 50%; background: #ffb27d; } .board-info { font-size: 13px; gap: 8px; } }
+.board-info { min-height: 20px; display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 540; color: #b9c6e4; white-space: nowrap; }
+.board-info b { font-weight: 640; color: #fff; }
+.board-info .live { color: #7fe0a8; }
+.board-info .late, .trains .late { color: #ffab7d; }
+.then { margin-left: auto; display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
+.then u { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+.trains li { display: flex; align-items: center; gap: 14px; min-height: 58px; border-bottom: 1px solid var(--line); }
+.trains b { font-size: 20px; font-weight: 640; font-variant-numeric: tabular-nums; color: #ffd45e; }
+.trains span { flex: 1; min-width: 0; }
+.trains small { display: block; font-size: 13.5px; color: var(--soft); }
+.trains em { font-style: normal; font-weight: 560; }
+.trains .off b, .trains .off span { opacity: .6; }
+.trains .off b { text-decoration: line-through; }
+.traffic { padding: 12px 14px; border-radius: 18px; background: #2a1d14; font-size: 15px; }
+.traffic summary { font-weight: 600; color: #ffb27d; }
+.traffic p { margin-top: 8px; color: var(--soft); overflow-wrap: anywhere; }
+.hint a { text-decoration: underline; text-underline-offset: 2px; }
+
 /* Eau et météo, côte à côte */
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 26px; }
 .tiles.n1 { grid-template-columns: minmax(0, 1fr); }

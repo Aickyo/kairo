@@ -3,6 +3,7 @@ import * as L from './logic.js';
 import { app, esc, ICON, LISTS } from './store.js';
 import * as agenda from './agenda.js';
 import { head, toggle } from './parts.js';
+import { hasKey } from './train.js';
 
 const group = (title, html, hint = '') => `<section class="set"><h2>${title}</h2><div class="set-box">${html}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</section>`;
 const link = (act, label, value = '') => `<button type="button" class="set-row" data-act="${act}"><span>${label}</span><em>${value}</em>${ICON.next}</button>`;
@@ -32,8 +33,9 @@ export function viewSettings() {
   return `<div class="narrow">${head('', 'Réglages')}
     ${group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)}
     ${group('Routines', link('routines', 'Mes routines', state.routines.filter(r => !r.end).length || ''), 'Ajouter, modifier, voir tes séries et le bilan de la semaine.')}
-    ${group('Accueil', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))}
+    ${group('Accueil', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:rer', 'RER B à Villeparisis') + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))}
     ${group('Météo', link('city', 'Ville', esc(state.place?.name ?? 'À choisir')), 'Prévisions Open-Meteo. Seule la position arrondie de ta ville leur est envoyée.')}
+    ${group('RER B à Villeparisis', link('train-key', 'Clé des horaires', hasKey() ? 'Ajoutée' : 'À ajouter'), "Horaires en direct d'Île-de-France Mobilités.")}
     ${group('Eau', stepper('waterGoal', 'Objectif par jour', L.liters(state.waterGoal), 250) + stepper('waterGlass', "Taille d'un verre", `${state.waterGlass} ml`, 50))}
     ${group('Agendas Proton', calendars.map(c => `<button type="button" class="set-row" data-act="agenda"><u class="cal-dot" style="background:${c.color}"></u><span>${esc(c.name)}</span><em>${c.hidden ? 'Masqué' : ''}</em>${ICON.next}</button>`).join('') + link('agenda', calendars.length ? 'Noms, couleurs et synchronisation' : 'Ajouter un agenda'), agendaStatus())}
     ${group('Tâches', link('display', "Choisir ce qui s'affiche"))}

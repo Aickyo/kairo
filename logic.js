@@ -516,3 +516,40 @@ export function toICS(state, today, onlyId = null) {
   lines.push('END:VCALENDAR');
   return { count, text: lines.map(fold).join('\r\n') + '\r\n' };
 }
+
+/* ---------- RER ---------- */
+
+// Île-de-France Mobilités (format SIRI) : une valeur arrive seule, dans un objet ou dans une liste.
+const siri = x => { const v = Array.isArray(x) ? x[0] : x; return String((v && typeof v === 'object' ? v.value : v) ?? ''); };
+// Garde les RER B qui partent de la gare. Renvoie null si la réponse n'a pas la forme attendue.
+export function readTrains(raw) {
+  const visits = raw?.Siri?.ServiceDelivery?.StopMonitoringDelivery;
+  if (!Array.isArray(visits)) return null;
+  const list = [];
+  for (const { MonitoredVehicleJourney: j } of visits.flatMap(d => d.MonitoredStopVisit ?? [])) {
+    const c = j?.MonitoredCall;
+    if (!c || !siri(j.LineRef).includes('C01743')) continue;
+    const real = Date.parse(c.ExpectedDepartureTime), plan = Date.parse(c.AimedDepartureTime), at = real || plan || Date.parse(c.ExpectedArrivalTime);
+    const to = (siri(j.DestinationName) || siri(c.DestinationDisplay) || siri(j.DirectionName)).replace(/^Gare (de |d')/i, '');
+    if (!at || !to || /villeparisis/i.test(to)) continue;
+    list.push({ at, late: real && plan ? Math.max(0, Math.round((real - plan) / 60000)) : 0, to, way: /^mitry/i.test(to) ? 'mitry' : 'paris', track: siri(c.DeparturePlatformName) || siri(c.ArrivalPlatformName), live: !!real, off: /cancel/i.test(siri(c.DepartureStatus) || siri(c.ArrivalStatus)) });
+  }
+  return list.sort((a, b) => a.at - b.at);
+}
+// Les perturbations de la ligne, dates au format 20261224T104500.
+export function readAlerts(raw) {
+  const ms = s => { const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/.exec(s ?? ''); return m ? new Date(m[1], m[2] - 1, m[3], m[4], m[5]).getTime() : NaN; };
+  return (raw?.disruptions ?? []).filter(d => !(d.tags ?? []).includes('Ascenseur')).map(d => {
+    const said = name => d.messages?.find(m => m.channel?.name === name)?.text;
+    return { title: said('titre') ?? d.severity?.name ?? 'Perturbation', text: said('moteur') ?? said('email') ?? '', on: (d.application_periods ?? []).map(p => [ms(p.begin) || 0, ms(p.end) || 8e15]) };
+  });
+}
+export const minutesTo = (at, now) => Math.floor(at / 60000) - Math.floor(now / 60000);
+export const nextTrains = (list, way, now) => (list ?? []).filter(t => t.way === way && minutesTo(t.at, now) >= 0);
+// Un nom de gare qui tient sur le panneau : « Saint-Rémy-lès-Chevreuse » devient « ST-RÉMY-LÈS ».
+export function shortStop(name, size) {
+  const text = name.replace(/\bSaint\b/g, 'St').replace(/ - /g, ' ').toUpperCase();
+  if (text.length <= size) return text;
+  const cut = text.slice(0, size + 1), at = Math.max(cut.lastIndexOf(' '), cut.lastIndexOf('-'));
+  return (at > 2 ? cut.slice(0, at) : text.slice(0, size)).replace(/[- ]+(L[ÈE]S|DE|DU|LA|LE)?$/, '');
+}

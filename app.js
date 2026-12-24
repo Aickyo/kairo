@@ -7,6 +7,7 @@ import { viewTasks, startEdit, openCard, focusCard, removeTask, finishEdit, keep
 import { viewToday, onPageScroll, goToPage, restorePage, showDoses } from './home.js';
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
+import { refreshTrains, turnBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
 import { createHero } from './hero.js';
 import { initGestures, busy as gesturing } from './gestures.js';
@@ -53,6 +54,7 @@ app.render = function render() {
   const slot = $('.hero');
   if (slot) { slot.prepend(hero.canvas); hero.draw(); restorePage(fresh); }
   play(before);
+  turnBoard(fresh);
   refreshSheet();
 };
 
@@ -115,10 +117,12 @@ function changeMonth(step) {
 
 const ACTIONS = {
   ...SHEET_ACTIONS, ...EDIT_ACTIONS,
-  tab: el => { const inner = !!el.closest('.bar-top'), back = inner || (app.list && el.dataset.tab === app.tab); go(() => { app.tab = el.dataset.tab; app.list = null; }, back ? -1 : 0); if (!inner) pop($('#nav [aria-current] svg')); },
+  tab: el => { setTimeout(syncTrains); const inner = !!el.closest('.bar-top'), back = inner || (app.list && el.dataset.tab === app.tab); go(() => { app.tab = el.dataset.tab; app.list = null; }, back ? -1 : 0); if (!inner) pop($('#nav [aria-current] svg')); },
   page: el => goToPage(+el.dataset.step, calm.matches ? 'auto' : 'smooth'),
   open: el => go(() => { app.trail.push(app.list); app.tab = 'tasks'; app.list = el.dataset.list; }, 1),
   back: () => go(() => { app.list = backTarget(); app.trail.pop(); }, -1),
+  'train-way': () => { setWay(way() === 'paris' ? 'mitry' : 'paris'); app.render(); },
+  'train-retry': () => syncTrains(true),
   add: () => (app.tab === 'tasks' ? openMenu() : addHere()),
   doses: el => { showDoses(el.dataset.id); app.render(); $('.doses')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
   'cal-toggle': el => {
@@ -269,12 +273,19 @@ function tick() {
   if (app.tab === 'today' && !busy() && !$('#sheet').open) app.render();
   syncAgenda();
   syncWeather();
+  syncTrains();
   if (!due.length) return;
   const text = due.map(o => o.title).join(', ');
   toast(`${due[0].time} · ${text}`);
   if ('Notification' in window && Notification.permission === 'granted') {
     navigator.serviceWorker?.ready.then(r => r.showNotification(text, { body: due[0].time, icon: 'icons/icon-192.png', tag: `kairo-${time}` })).catch(() => {});
   }
+}
+// Les horaires ne se lisent que si l'accueil est à l'écran.
+async function syncTrains(force) {
+  const seen = () => app.tab === 'today' && !document.hidden;
+  if (!seen() || app.state.hide['home:rer']) return;
+  if (await refreshTrains(force === true) && seen() && !busy() && !document.activeElement?.matches('#view input')) app.render();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) keepEdit(); else tick(); });
 setInterval(tick, 15000);
@@ -291,4 +302,5 @@ app.onSave();
 if (!app.state.ready) openWelcome();
 loaded.then(() => { if (!editing() && !$('#sheet').open) { shown = ''; app.render(); } return syncAgenda(); });
 syncWeather();
+syncTrains();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
