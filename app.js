@@ -207,6 +207,7 @@ document.addEventListener('submit', e => {
 });
 
 document.addEventListener('click', e => {
+  if (e.target.closest('.note-view a, .links a')) return; // un lien s'ouvre, sans autre effet
   const el = e.target.closest('[data-act]');
   // Toucher en dehors de la carte ouverte l'enregistre et la ferme.
   if (editing() && !e.target.closest('.edit-card, #toast')) finishEdit();

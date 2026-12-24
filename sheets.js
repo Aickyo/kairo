@@ -5,7 +5,7 @@ import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } f
 import * as W from './weather.js';
 import * as T from './train.js';
 import * as S from './health.js';
-import { eventRow } from './parts.js';
+import { eventRow, linkChips } from './parts.js';
 import { homeOptions } from './tasks.js';
 import { calm, EASE } from './motion.js';
 import { agendaStatus, displayToggles, stepper } from './settings.js';
@@ -98,7 +98,7 @@ function renderEditor() {
   openSheet(`<form method="dialog" id="editor">
     ${sheetHead(d.id ? 'Modifier' : 'Ajouter')}
     <div class="field tight"><input id="f-title" class="big" data-field="title" value="${esc(d.title)}" placeholder="Course à pied samedi 10h" aria-label="Titre" maxlength="200" autocomplete="off" enterkeyhint="done">
-      <textarea data-field="note" rows="${Math.min(8, Math.max(2, d.note.split('\n').length))}" placeholder="Description" aria-label="Description" maxlength="5000">${esc(d.note)}</textarea></div>
+      <textarea data-field="note" rows="${Math.min(8, Math.max(2, d.note.split('\n').length))}" placeholder="Description" aria-label="Description" maxlength="5000">${esc(d.note)}</textarea><div class="links" id="f-links">${linkChips(d.note)}</div></div>
     <div id="understood"></div>
     ${d.id ? '' : `<div class="segmented">${press(!d.repeat, 'once', 'Une fois')}${press(d.repeat, 'repeat', 'Se répète')}</div>`}
     ${d.repeat ? repeat : once}
@@ -733,6 +733,7 @@ sheet.addEventListener('input', e => {
   if (slot) { draft.slots[slot].time = e.target.value; draft.touched = true; }
   if (!field) return;
   draft[field] = e.target.value;
+  if (field === 'note') $('#f-links').innerHTML = linkChips(e.target.value);
   if (field === 'title') renderUnderstood();
   if (field === 'time' || field === 'date') draft.touched = true;
 });

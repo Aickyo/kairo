@@ -30,6 +30,13 @@ export function eventRow(e, day, over = false) {
     <small>${when}${e.place ? ` · ${esc(e.place)}` : ''}</small></span></div></div></li>`;
 }
 
+const anchor = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+export const hasLink = text => L.splitLinks(text).some(p => p.href);
+// Un texte dont les liens se touchent.
+export const linked = text => L.splitLinks(text).map(p => (p.href ? anchor(p.href, esc(p.text)) : esc(p.text))).join('');
+// Les liens d'un texte en cours de saisie, à toucher sous le champ.
+export const linkChips = text => L.splitLinks(text).filter(p => p.href).map(p => anchor(p.href, `${ICON.link}<span>${esc(p.text.replace(/^https?:\/\/(www\.)?/i, ''))}</span>`)).join('');
+
 export const head = (kicker, title, action = '') => `<header class="head"><div>${kicker ? `<p>${kicker}</p>` : ''}<h1>${title}</h1></div>${action}</header>`;
 export const round = (act, label, icon, data = '') => `<button type="button" class="round" data-act="${act}" aria-label="${label}"${data}>${ICON[icon]}</button>`;
 export const fold = (keep, label, count, html) => `<details data-keep="${keep}"><summary>${label} <span>${count}</span></summary><ul>${html}</ul></details>`;

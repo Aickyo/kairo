@@ -332,6 +332,32 @@ export function tasksIn(state, list, today) {
   return list === 'all' || !SMART.includes(list) ? open : open.sort((a, b) => rank(a).localeCompare(rank(b)));
 }
 
+// Les cartes du haut ne comptent que ce qui demande de l'attention : le quotidien, et tout ce qui a une date.
+export function countIn(state, list, today) {
+  const area = state.areas.find(a => a.id === 'd-perso') ?? state.areas.find(a => /^personnel/i.test(a.title));
+  const daily = new Set(area ? [area.id, ...state.projects.filter(p => p.area === area.id).map(p => p.id)] : []);
+  return tasksIn(state, list, today).filter(t => t.date || daily.has(t.home)).length;
+}
+
+// Découpe un texte en morceaux ; un lien porte son adresse complète dans href.
+export function splitLinks(text) {
+  const parts = [];
+  let last = 0;
+  for (const m of text.matchAll(/(?:https?:\/\/[^\s<>"]+|(?:[a-z0-9-]+\.)+(?:fr|com|net|org|io|eu|be|ch|co|app|dev|me|tv|info|shop|store)(?![\w.-]*@)(?![a-z0-9-])(?:[/?#][^\s<>"]*)?)/gi)) {
+    if (/[\w@.-]/.test(text[m.index - 1] ?? ' ')) continue; // fin d'une adresse e-mail ou d'un mot
+    // La ponctuation finale appartient à la phrase ; une parenthèse fermante, seulement si elle s'ouvre dans le lien.
+    let link = m[0].replace(/[.,;:!?»'\]]+$/, '');
+    while (link.endsWith(')') && link.split(')').length > link.split('(').length) link = link.slice(0, -1);
+    const href = /^https?:/i.test(link) ? link : `https://${link}`;
+    if (!URL.canParse?.(href) && URL.canParse) continue;
+    if (m.index > last) parts.push({ text: text.slice(last, m.index) });
+    parts.push({ text: link, href });
+    last = m.index + link.length;
+  }
+  if (last < text.length) parts.push({ text: text.slice(last) });
+  return parts;
+}
+
 // Range les éléments cités dans l'ordre donné, sans déplacer les autres.
 export function arrange(list, ids) {
   const byId = new Map(list.map(x => [x.id, x])), order = ids.filter(id => byId.has(id)), moved = new Set(order);

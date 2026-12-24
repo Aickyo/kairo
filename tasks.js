@@ -1,7 +1,7 @@
 // L'onglet Tâches, dans l'esprit de Things : recherche, listes, projets à sections, et une carte qui s'ouvre sur place.
 import * as L from './logic.js';
 import { app, $, esc, save, commit, toast, snapshot, undoTo, ICON, LISTS, NO_LIST } from './store.js';
-import { row, head, round, fold, barTop } from './parts.js';
+import { row, head, round, fold, barTop, hasLink, linked, linkChips } from './parts.js';
 
 /* ---------- Lignes ---------- */
 
@@ -49,7 +49,7 @@ const deckIcon = id => (id === 'today' ? `<i class="deck-date">${Number(app.toda
 function placesBody() {
   if (query.trim()) return results(query.trim());
   const { state } = app, { hide, closed } = state;
-  const deck = id => (hide[`list:${id}`] ? '' : `<button type="button" class="deck deck-${id}"${id === 'done' ? '' : ` data-drop="deck:${id}"`} data-act="open" data-list="${id}"><span>${deckIcon(id)}${id === 'done' || hide.counts ? '' : `<strong>${openIn(id)}</strong>`}</span><b>${LISTS[id]}</b></button>`);
+  const deck = id => (hide[`list:${id}`] ? '' : `<button type="button" class="deck deck-${id}"${id === 'done' ? '' : ` data-drop="deck:${id}"`} data-act="open" data-list="${id}"><span>${deckIcon(id)}${id === 'done' || hide.counts ? '' : `<strong>${L.countIn(state, id, app.today)}</strong>`}</span><b>${LISTS[id]}</b></button>`);
   const decks = ['all', 'today', 'urgent', 'done'].map(deck).join('');
   const area = a => {
     if (hide[`area:${a.id}`]) return '';
@@ -151,7 +151,8 @@ function card() {
   const day = (value, label) => `<button type="button" data-act="e-day" data-day="${value}" aria-pressed="${(d.date ?? '') === value}">${label}</button>`;
   return `<li class="edit-card" data-k="t-${esc(d.id || d.key)}"><div class="edit-main"><span class="edit-box"></span><div>
       <input id="e-title" value="${esc(d.title)}" placeholder="Nouvelle tâche" aria-label="Titre" maxlength="200" autocomplete="off" enterkeyhint="done">
-      <textarea id="e-note" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(d.note)}</textarea></div></div>
+      ${!d.typing && hasLink(d.note) ? `<div class="note-view" data-act="e-note">${linked(d.note)}</div><button type="button" class="note-edit" data-act="e-note">Modifier la note</button>`
+    : `<textarea id="e-note" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(d.note)}</textarea><div class="links" id="e-links">${linkChips(d.note)}</div>`}</div></div>
     ${d.checks.length ? `<ul class="edit-checks">${d.checks.map((c, i) => `<li class="${c.done ? 'on' : ''}"><button type="button" class="dot" data-act="e-check" data-i="${i}" role="checkbox" aria-checked="${!!c.done}" aria-label="${esc(c.title || 'Étape')}"><i></i></button>
       <input id="e-c-${esc(c.id)}" data-check="${i}" value="${esc(c.title)}" placeholder="Étape" aria-label="Étape ${i + 1}" maxlength="200" autocomplete="off" enterkeyhint="next"><button type="button" class="dot" data-act="e-check-del" data-i="${i}" aria-label="Retirer l'étape ${i + 1}">${ICON.close}</button></li>`).join('')}</ul>` : ''}
     ${d.when ? `<div class="edit-when"><div class="chips">${day(today, "Aujourd'hui")}${day(tomorrow, 'Demain')}${day('', 'Sans date')}</div>
@@ -219,6 +220,7 @@ export function removeTask(id) {
 const redraw = fn => el => { fn(el); app.render(); };
 export const EDIT_ACTIONS = {
   'e-done': () => finishEdit(),
+  'e-note': () => { edit.typing = true; app.render(); const note = $('#e-note'); note.focus(); note.setSelectionRange(note.value.length, note.value.length); },
   'e-when': () => { edit.when = !edit.when; app.render(); reveal(); },
   'e-day': redraw(el => { edit.date = el.dataset.day || null; edit.dated = true; if (!edit.date) edit.time = ''; }),
   'e-urgent': redraw(() => { edit.urgent = !edit.urgent; }),
@@ -252,7 +254,7 @@ document.addEventListener('input', e => {
   }
   if (!edit) return;
   if (el.id === 'e-title') edit.title = el.value;
-  else if (el.id === 'e-note') { edit.note = el.value; grow(el); }
+  else if (el.id === 'e-note') { edit.note = el.value; edit.typing = true; $('#e-links').innerHTML = linkChips(el.value); grow(el); }
   else if (el.dataset.check) edit.checks[el.dataset.check].title = el.value;
   else if (el.id === 'e-time') edit.time = el.value;
 });

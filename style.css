@@ -427,6 +427,8 @@ summary span { font-weight: 400; margin-left: 6px; }
 .tasks h3 { display: flex; align-items: center; padding-bottom: 0; color: var(--a, #6ea8ff); }
 .tasks h3 span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .tasks h3 button { min-height: 36px; display: flex; align-items: center; gap: 2px; }
+.section { margin-top: 14px; }
+.section h3 { font-size: 22px; font-weight: 660; letter-spacing: -.03em; line-height: 1.2; }
 .section h3 button { width: 44px; min-height: 44px; justify-content: center; color: var(--faint); }
 .section h3 button:last-child { margin-right: -10px; }
 .tasks h3 svg { width: 18px; height: 18px; }
@@ -447,6 +449,15 @@ summary span { font-weight: 400; margin-left: 6px; }
 .edit-card input:not([type=checkbox]) { min-height: 28px; padding: 0; border: 0; border-radius: 0; background: none; outline: none; }
 .edit-card #e-title { font-size: 17px; font-weight: 540; }
 .edit-card textarea { margin-top: 4px; color: var(--soft); }
+.note-view { margin-top: 4px; color: var(--soft); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-view a, .links a { color: #7db0ff; }
+.note-view a { text-decoration: underline; text-underline-offset: 3px; }
+.note-edit { min-height: 36px; color: var(--faint); font-size: 14px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.links:empty { display: none; }
+.links a { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 38px; padding: 0 14px 0 10px; border-radius: 99px; background: #23304a; font-size: 14px; text-decoration: none; }
+.links svg { width: 17px; height: 17px; flex: none; }
+.links span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .edit-checks { margin: 10px 0 0 32px; }
 .edit-checks li { display: flex; align-items: center; border-top: 1px solid #2d2d34; }
 .edit-checks li:last-child { border-bottom: 1px solid #2d2d34; }
