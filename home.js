@@ -26,7 +26,7 @@ export function viewToday() {
   const tiles = [hide['home:water'] ? '' : waterWidget(time), hide['home:weather'] ? '' : weatherWidget()].filter(Boolean);
   return `<div class="narrow home">${head(date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`)}
       ${busy ? poster(ahead, later, step, done, total) : `<section class="hero" aria-label="Journée : ${done} sur ${total}"><div class="hero-top"><strong class="score">${done}<span>/${total}</span></strong>${later ? soon(later) : ''}</div>${step}</section>`}
-      ${notice(now, total)}
+      ${notice(now)}
       ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
       ${tiles.length ? `<div class="tiles n${tiles.length}" data-k="tiles">${tiles.join('')}</div>` : ''}
       ${hide['home:rer'] ? '' : trainBoard()}
@@ -175,12 +175,10 @@ function taskList(list) {
 }
 
 const weekHasData = w => w.total + w.tasksDone > 0 || w.night !== null;
-// Une seule proposition à la fois : le bilan de la semaine (dimanche soir, lundi), puis celui du soir, puis la copie de sauvegarde, puis un horaire à décaler.
-function notice(now, total) {
+// Une seule proposition à la fois : le bilan de la semaine (dimanche soir, lundi), puis la copie de sauvegarde, puis un horaire à décaler.
+function notice(now) {
   const { state, today } = app, end = L.weekEnd(today);
-  const link = (act, label) => `<button type="button" class="notice" data-act="${act}"><b>${label}</b>${ICON.next}</button>`;
   if ((L.weekday(today) ? L.weekday(today) === 1 : now.getHours() >= 18) && state.reviews.week !== end && weekHasData(L.weekReview(state, end))) return `<button type="button" class="notice week-card" data-act="review-week"><span><b>Ta semaine est prête</b><small>Tâches, routines et sommeil</small></span>${ICON.next}</button>`;
-  if (now.getHours() >= 18 && state.reviews.day !== today && total) return link('review-day', 'Faire le bilan du soir');
   if (L.backupDue(state, today)) return `<div class="notice"><span><b>Sauvegarder Kairo</b><small>${state.backup.last ? `Dernière copie il y a ${L.daysSince(state.backup.last, today)} jours` : 'Aucune copie pour l\'instant'}</small></span><button type="button" class="round" data-act="backup-later" aria-label="Plus tard">${ICON.close}</button>
     <button type="button" class="quiet white" data-act="backup">Enregistrer</button></div>`;
   const s = L.suggestion(state, today);

@@ -8,7 +8,7 @@ import { viewToday, onPageScroll, goToPage, restorePage, showDoses } from './hom
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, setWay, way } from './train.js';
-import { SHEET_ACTIONS, openMorning, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
+import { SHEET_ACTIONS, openMorning, openEvening, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
 import { viewHealth, placeAvatar, retryAvatar, choose, current, unpick, light, waiting } from './health.js';
 import { createHero } from './hero.js';
 import { initGestures, busy as gesturing } from './gestures.js';
@@ -277,7 +277,16 @@ app.readAgenda = async function readAgenda(asked) {
 };
 
 async function syncWeather() {
-  if (await refreshWeather(app.state.place) && app.tab === 'today' && !busy()) app.render();
+  if (!await refreshWeather(app.state.place)) return;
+  if (app.tab === 'today' && !busy()) app.render(); else refreshSheet();
+}
+
+// La fenêtre du soir s'ouvre d'elle-même, sans jamais couper une saisie.
+function tonight() {
+  if (document.hidden || busy() || editing() || waiting() || document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, select')) return;
+  if (!L.eveningDue(app.state, app.today, L.nowTime(new Date()))) return;
+  openEvening();
+  save();
 }
 
 function tick() {
@@ -291,6 +300,7 @@ function tick() {
     if (!editing()) app.render();
     app.onSave();
   }
+  tonight();
   if (time === lastMinute) return;
   // Au retour d'une mise en veille, on ne rejoue que les 10 dernières minutes.
   const since = L.toTime(Math.max(0, L.toMinutes(time) - 10));
@@ -328,7 +338,7 @@ app.render();
 arrive();
 app.onSave();
 if (!app.state.ready) openWelcome();
-loaded.then(() => { if (!editing() && !$('#sheet').open) { shown = ''; app.render(); } return syncAgenda(); });
+loaded.then(() => { if (!editing() && !$('#sheet').open) { shown = ''; app.render(); } setTimeout(tonight, 700); return syncAgenda(); });
 syncWeather();
 syncTrains();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

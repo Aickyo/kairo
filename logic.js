@@ -55,6 +55,7 @@ export const emptyState = () => ({
   walks: {}, walkGoal: 0, weights: {}, // kilomètres et kilos, par jour ; walkGoal à 0 : pas d'objectif
   nights: {}, sleepGoal: 480, // { bed, up } rangé au jour du lever ; objectif en minutes
   backup: { last: '', later: '' }, // jour de la dernière copie, et du dernier « plus tard »
+  eveningAt: 20, // heure à partir de laquelle s'ouvre la fenêtre du soir
   hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
 });
 
@@ -84,6 +85,7 @@ export function nextDrink(state, day, time) {
 export function setWater(state, key, by) {
   if (key === 'stepGoal') state.stepGoal = clamp(state.stepGoal + by, 1000, 50000, 10000);
   else if (key === 'sleepGoal') state.sleepGoal = clamp(state.sleepGoal + by, 240, 720, 480);
+  else if (key === 'eveningAt') state.eveningAt = clamp(state.eveningAt + by, 17, 23, 20);
   else if (key === 'walkGoal') state.walkGoal = clamp(state.walkGoal + by, 0, 100, 0);
   else if (key === 'waterGoal') state.waterGoal = clamp(state.waterGoal + by, 250, 6000, 1500);
   else state.waterGlass = clamp(state.waterGlass + by, 50, 1000, 250);
@@ -139,6 +141,7 @@ export function normalize(raw) {
     nights: Object.fromEntries(Object.entries(isObject(raw.nights) ? raw.nights : {}).filter(([d, n]) => isDay(d) && isTime(n?.bed) && isTime(n.up) && asleep(n)).map(([d, n]) => [d, { bed: n.bed, up: n.up }])),
     sleepGoal: clamp(raw.sleepGoal, 240, 720, 480),
     backup: { last: isDay(raw.backup?.last) ? raw.backup.last : '', later: isDay(raw.backup?.later) ? raw.backup.later : '' },
+    eveningAt: clamp(raw.eveningAt, 17, 23, 20),
     hide: flags(raw.hide), closed: flags(raw.closed),
   };
 }
@@ -426,6 +429,17 @@ export function backupDue(state, today) {
   const first = [...Object.keys(state.done), ...Object.keys(state.water), ...Object.keys(state.steps), ...Object.keys(state.weights), ...Object.keys(state.nights), ...state.tasks.map(t => t.doneOn).filter(Boolean)].sort()[0];
   return !!first && daysSince(first, today) >= 7;
 }
+
+/* ---------- Fenêtre du soir ---------- */
+
+// La journée en deux comptes ; une tâche sans date cochée aujourd'hui compte aussi.
+export function dayReview(state, today) {
+  const list = occurrences(state, today, today).filter(o => !o.skipped), routines = list.filter(o => o.kind === 'routine'), left = list.filter(o => o.kind === 'task' && !o.done);
+  const finished = state.tasks.filter(t => t.doneOn === today).length;
+  return { tasks: { done: finished, total: finished + left.length }, routines: { done: routines.filter(o => o.done).length, total: routines.length }, left: left.map(o => o.id) };
+}
+// Une fois par soir, à partir de l'heure choisie.
+export const eveningDue = (state, today, time) => state.ready && !state.hide.evening && state.reviews.day !== today && toMinutes(time) >= state.eveningAt * 60;
 
 /* ---------- Bilan de la semaine ---------- */
 

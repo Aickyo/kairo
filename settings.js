@@ -34,6 +34,7 @@ export function viewSettings() {
     ${group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)}
     ${group('Routines', link('routines', 'Mes routines', state.routines.filter(r => !r.end).length || ''), 'Ajouter, modifier, voir tes séries et le bilan de la semaine.')}
     ${group('Accueil', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:rer', 'RER B à Villeparisis') + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))}
+    ${group('Fenêtre du soir', show('evening', "L'ouvrir chaque soir") + stepper('eveningAt', 'À partir de', `${state.eveningAt} h`, 1) + link('review-day', 'La voir maintenant'), 'Le bilan de ta journée, puis la météo, les rendez-vous et les tâches de demain.')}
     ${group('Météo', link('city', 'Ville', esc(state.place?.name ?? 'À choisir')), 'Prévisions Open-Meteo. Seule la position arrondie de ta ville leur est envoyée.')}
     ${group('RER B à Villeparisis', link('train-key', 'Clé des horaires', hasKey() ? 'Ajoutée' : 'À ajouter'), "Horaires en direct d'Île-de-France Mobilités.")}
     ${group('Eau', stepper('waterGoal', 'Objectif par jour', L.liters(state.waterGoal), 250) + stepper('waterGlass', "Taille d'un verre", `${state.waterGlass} ml`, 50))}

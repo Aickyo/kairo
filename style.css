@@ -713,16 +713,39 @@ input.big { font-size: 20px; min-height: 58px; font-weight: 540; }
 .lead strong { color: var(--text); font-weight: 640; }
 .huge { display: block; font-size: 64px; line-height: 1.1; letter-spacing: -.055em; }
 .huge span { font-size: 28px; color: var(--soft); }
-.review-list li { display: flex; align-items: center; gap: 8px; min-height: 58px; }
-.review-list li > span { flex: 1; min-width: 0; display: grid; overflow-wrap: anywhere; }
-.review-list b, .tomorrow b, .rates b { font-weight: 540; }
-.review-list small, .rates small { color: var(--faint); font-size: 14px; }
+.tomorrow b, .rates b { font-weight: 540; }
+.rates small { color: var(--faint); font-size: 14px; }
 .white { background: #fff; color: #000; }
-.tomorrow li:not(.row) { display: flex; justify-content: space-between; gap: 12px; min-height: 38px; align-items: center; }
 .tomorrow time { color: var(--soft); }
 .tomorrow .row { margin: 0; }
 .tomorrow .row-in { background: none; padding: 0; }
 .tomorrow .row-body { min-height: 44px; padding-right: 0; }
+
+/* Fenêtre du soir */
+dialog.popup { inset: 0; margin: auto; width: calc(100% - 32px); max-width: 420px; height: fit-content; max-height: min(86dvh, 720px); padding: 20px; border: 1px solid #2f2f3a; border-radius: 30px; background: radial-gradient(120% 260px at 50% 0, #2b2750, #0000), #111114; }
+dialog.popup[open] { animation-name: appear; }
+dialog.popup .sheet-head { touch-action: auto; }
+dialog.popup .sheet-head::before { display: none; }
+@keyframes appear { from { transform: scale(.92); opacity: 0; } }
+#evening h3 { margin: 0; padding: 0; border: 0; min-height: 0; font-size: 20px; font-weight: 640; letter-spacing: -.03em; }
+.today-sum { display: flex; align-items: center; gap: 18px; }
+.today-sum p { color: var(--soft); font-size: 15px; line-height: 1.45; }
+.ring-day { position: relative; width: 92px; height: 92px; flex: none; display: grid; place-items: center; }
+.ring-day::before { content: ''; position: absolute; inset: 0; border-radius: 50%; background: conic-gradient(#7ecdf5, #bea8f5 calc(var(--p) * .5), #f6a0be var(--p), #ffffff1f 0); -webkit-mask: radial-gradient(closest-side, #0000 calc(100% - 9px), #000 calc(100% - 8px)); mask: radial-gradient(closest-side, #0000 calc(100% - 9px), #000 calc(100% - 8px)); }
+.ring-day b { font-size: 28px; font-weight: 660; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.ring-day small { font-size: 16px; font-weight: 560; color: var(--soft); }
+.next-day { padding-top: 16px; border-top: 1px solid #ffffff17; }
+.next-day h3 { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.next-day h3 small { font-size: 14px; font-weight: 450; letter-spacing: 0; color: var(--soft); }
+.morrow { display: flex; align-items: center; gap: 14px; margin: 12px 0 6px; padding: 12px 16px; border-radius: 20px; background: linear-gradient(110deg, #234a72, #3b3768); }
+.morrow svg { width: 32px; height: 32px; }
+.morrow span { flex: 1; min-width: 0; display: grid; }
+.morrow span small { color: #d5dcf2; font-size: 13px; }
+.morrow strong { font-size: 26px; font-weight: 640; letter-spacing: -.04em; }
+.morrow strong small { margin-left: 7px; font-size: 16px; font-weight: 500; color: #c3cbe6; }
+.todo .box { width: 17px; height: 17px; margin: 0 6px 0 0; border: 1.6px solid #6a6a73; border-radius: 5px; flex: none; }
+.next-day .hint { margin-top: 10px; }
+
 .rates { display: grid; gap: 12px; }
 .rates span { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 .rates i { display: block; height: 6px; border-radius: 6px; background: linear-gradient(90deg, #bea8f5 var(--p), #2a2a2f var(--p)); }

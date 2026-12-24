@@ -13,8 +13,9 @@ import { agendaStatus, displayToggles, stepper } from './settings.js';
 const sheet = $('#sheet');
 let draft = null, place = null, live = null; // live : feuille à redessiner quand l'état change
 
-function openSheet(html, redraw = null) {
+function openSheet(html, redraw = null, popup = false) {
   live = redraw;
+  sheet.classList.toggle('popup', popup); // une fenêtre au milieu, au lieu d'une feuille qui monte
   const scroll = sheet.open ? sheet.scrollTop : 0;
   const toastEl = $('#toast');
   document.body.append(toastEl);
@@ -24,13 +25,17 @@ function openSheet(html, redraw = null) {
 }
 // Fermer en douceur : la feuille redescend. from : où le doigt l'a laissée.
 function dismiss(from = 0) {
+  if (sheet.matches('.popup') && !calm.matches) {
+    sheet.animate([{}, { transform: 'scale(.94)', opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
+    return void setTimeout(() => { sheet.getAnimations().forEach(a => a.cancel()); sheet.close(); }, 150);
+  }
   if (calm.matches || matchMedia('(min-width: 900px)').matches) return sheet.close();
   sheet.animate([{ transform: `translateY(${from}px)` }, { transform: 'translateY(100%)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' });
   setTimeout(() => { sheet.getAnimations().forEach(a => a.cancel()); sheet.style.transform = ''; sheet.close(); }, 190);
 }
 // Tirer l'en-tête vers le bas referme la feuille.
 let pull = null;
-sheet.addEventListener('pointerdown', e => { pull = e.isPrimary && e.target.closest('.sheet-head') && !e.target.closest('button') && !$('#welcome') ? { y: e.clientY, at: e.timeStamp, dy: 0 } : null; if (pull) sheet.setPointerCapture(e.pointerId); });
+sheet.addEventListener('pointerdown', e => { pull = e.isPrimary && e.target.closest('.sheet-head') && !e.target.closest('button') && !$('#welcome') && !sheet.matches('.popup') ? { y: e.clientY, at: e.timeStamp, dy: 0 } : null; if (pull) sheet.setPointerCapture(e.pointerId); });
 sheet.addEventListener('pointermove', e => { if (pull) { pull.dy = Math.max(0, e.clientY - pull.y); sheet.style.transform = `translateY(${pull.dy}px)`; } });
 const letGo = e => {
   if (!pull) return;
@@ -228,31 +233,29 @@ function saveSection(title) {
 
 /* ---------- Bilans ---------- */
 
-function openDayReview() {
-  const { state, today } = app, next = L.addDays(today, 1);
-  const left = L.occurrences(state, today, today).filter(o => !o.done && !o.skipped);
-  const { done, total } = L.progress(state, today, today);
-  const plan = L.occurrences(state, next, today), booked = agenda.eventsOn(next);
-  const tasks = left.filter(o => o.kind === 'task');
-  openSheet(`<form method="dialog" id="evening">${sheetHead('Bilan du soir')}
-    <p class="lead"><strong>${done} sur ${total}.</strong> ${total && done === total ? 'Tout est fait, belle journée.' : `${plural(left.length, 'case')} encore ouverte${left.length > 1 ? 's' : ''}.`}</p>
-    ${left.length ? `<div class="field"><span class="label">Ce qui reste</span><ul class="review-list">${left.map(o => `<li><span><b>${esc(o.title)}</b>${o.time ? `<small>${o.time}</small>` : ''}</span>
-      <button type="button" class="quiet" data-act="${o.kind === 'task' ? 'rv-move' : 'rv-skip'}" data-id="${esc(o.id)}" data-key="${esc(o.key)}">${o.kind === 'task' ? 'Demain' : 'Passer'}</button>
-      <button type="button" class="round white" data-act="toggle" data-kind="${o.kind}" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${today}" aria-label="C'est fait : ${esc(o.title)}">${ICON.check}</button></li>`).join('')}</ul>
-      ${tasks.length > 1 ? `<button type="button" class="quiet wide" data-act="rv-move-all">Reporter les ${tasks.length} tâches à demain</button>` : ''}</div>` : ''}
-    <div class="field"><span class="label">Demain, ${esc(L.toDate(next).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</span>
-      ${booked.length || plan.length ? `<ul class="tomorrow">${[...booked.map(e => [e.allDay ? '' : e.time, eventRow(e, next)]), ...plan.map(o => [o.time || '99', `<li><b>${esc(o.title)}</b><time>${o.time}</time></li>`])]
-        .sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]).join('')}</ul>` : '<p>Rien de prévu pour le moment.</p>'}
-      <div class="slot"><input name="next" placeholder="Ajouter pour demain" aria-label="Ajouter pour demain" maxlength="200" autocomplete="off"><button class="round" aria-label="Ajouter">${ICON.plus}</button></div></div>
-    <button type="button" class="pill full" data-act="rv-close">Clore la journée<i>${ICON.check}</i></button></form>`, openDayReview);
+// La fenêtre du soir : la journée d'un coup d'œil, puis demain (météo, agenda, tâches).
+let eveningOf = '';
+export function openEvening() {
+  const { state, today } = app;
+  eveningOf = state.reviews.day = today;
+  drawEvening();
 }
-
-function addTomorrow(text) {
-  if (!text) return;
-  const { state, today } = app, q = L.parseQuick(text, today);
-  state.tasks.push({ id: L.uid(), title: q?.title ?? text, note: '', date: q?.date ?? L.addDays(today, 1), time: q?.times[0] ?? '', doneOn: null, urgent: !!q?.urgent, home: '' });
-  commit();
-  $('#evening [name=next]').focus();
+function drawEvening() {
+  const { state, today } = app, next = L.addDays(today, 1);
+  if (eveningOf !== today) return sheet.close(); // minuit est passé
+  const { tasks, routines, left } = L.dayReview(state, today), done = tasks.done + routines.done, total = tasks.total + routines.total, part = total ? done / total : 0;
+  const drunk = state.hide['home:water'] ? 0 : state.water[today] ?? 0;
+  const line = [tasks.total ? `${tasks.done} sur ${plural(tasks.total, 'tâche')}` : '', routines.total ? `${routines.done} sur ${plural(routines.total, 'routine')}` : '', drunk ? `${L.liters(drunk)} d'eau` : ''].filter(Boolean);
+  const mood = !total ? 'Journée tranquille' : part === 1 ? 'Tout est fait, bravo' : part >= .6 ? 'Belle journée' : 'Ta journée';
+  const data = W.weather(state.place), at = data?.daily.time.indexOf(next) ?? -1, d = data?.daily, rain = d?.precipitation_probability_max?.[at] ?? 0;
+  const events = agenda.eventsOn(next), plan = L.occurrences(state, next, today).filter(o => o.kind === 'task' && !o.done);
+  openSheet(`<div class="sheet-body" id="evening"><div class="sheet-head"><h2 id="sheet-title">Bonsoir${state.name ? ` ${esc(state.name)}` : ''}</h2><button type="button" class="round" data-act="close" aria-label="Fermer">${ICON.close}</button></div>
+    <section class="today-sum">${total ? `<div class="ring-day" style="--p:${Math.round(part * 100)}%"><b>${done}<small>/${total}</small></b></div>` : ''}<div><h3>${mood}</h3>${line.map(l => `<p>${l}</p>`).join('')}</div></section>
+    ${left.length ? `<button type="button" class="quiet wide" data-act="rv-move-all">${left.length > 1 ? `Reporter les ${left.length} tâches restantes` : 'Reporter la tâche restante'} à demain</button>` : ''}
+    <section class="next-day"><h3>Demain<small>${esc(L.toDate(next).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</small></h3>
+      ${at < 0 ? '' : `<div class="morrow">${W.weatherIcon(d.weather_code[at], 1)}<span><b>${W.describe(d.weather_code[at])[1]}</b>${rain >= 10 ? `<small>${rain} % de risque de pluie</small>` : ''}</span><strong>${Math.round(d.temperature_2m_max[at])}°<small>${Math.round(d.temperature_2m_min[at])}°</small></strong></div>`}
+      ${events.length || plan.length ? `<ul class="tomorrow">${events.map(e => eventRow(e, next)).join('')}${plan.map(o => `<li class="row todo"><div class="row-in"><i class="box"></i><div class="row-body"><span class="row-text"><b>${esc(o.title)}</b></span>${o.time ? `<time>${o.time}</time>` : ''}</div></div></li>`).join('')}</ul>` : '<p class="hint">Rien de prévu, profites-en.</p>'}</section>
+    <button type="button" class="pill full" data-act="close">Bonne nuit<i>${ICON.moon}</i></button></div>`, drawEvening, true);
 }
 
 function openWeekReview() {
@@ -694,16 +697,14 @@ export const SHEET_ACTIONS = {
     commit();
     toast('Section supprimée', undoTo(before));
   },
-  'review-day': openDayReview,
+  'review-day': openEvening,
   'review-week': openWeekReview,
-  'rv-move': el => { app.state.tasks.find(t => t.id === el.dataset.id).date = L.addDays(app.today, 1); commit(); },
-  'rv-skip': el => { L.skip(app.state, el.dataset.key, app.today); commit(); },
   'rv-move-all': () => {
-    const ids = L.occurrences(app.state, app.today, app.today).filter(o => o.kind === 'task' && !o.done).map(o => o.id);
+    const before = snapshot(), ids = L.dayReview(app.state, app.today).left;
     for (const t of app.state.tasks) if (ids.includes(t.id)) t.date = L.addDays(app.today, 1);
     commit();
+    toast(ids.length > 1 ? 'Tâches reportées à demain' : 'Tâche reportée à demain', undoTo(before));
   },
-  'rv-close': () => { app.state.reviews.day = app.today; sheet.close(); commit(); toast('Journée close. À demain.'); },
   'rv-week': () => { app.state.reviews.week = L.weekEnd(app.today); sheet.close(); commit(); },
   'tip-yes': el => { L.applyAdvice(app.state, L.advice(app.state, app.today)[el.dataset.i], app.today); commit(); },
   'tip-no': el => { app.state.dismissed[L.advice(app.state, app.today)[el.dataset.i].key] = app.today; commit(); },
@@ -766,7 +767,6 @@ sheet.addEventListener('submit', e => {
   if (e.target.id === 'editor') return saveDraft();
   if (e.target.id === 'place') return savePlace(data);
   if (e.target.id === 'section') return saveSection(String(data.get('title')).trim());
-  if (e.target.id === 'evening') return addTomorrow(String(data.get('next')).trim());
   if (e.target.id === 'city') return findCity(String(data.get('q')).trim());
   if (e.target.id === 'train-key') return saveTrainKey(String(data.get('key')).trim());
   if (e.target.id === 'night') return saveNight(String(data.get('bed')), String(data.get('up')));
