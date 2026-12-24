@@ -451,10 +451,10 @@ summary span { font-weight: 400; margin-left: 6px; }
 .edit-card input:not([type=checkbox]) { min-height: 28px; padding: 0; border: 0; border-radius: 0; background: none; outline: none; }
 .edit-card #e-title { font-size: 17px; font-weight: 540; }
 .edit-card textarea { margin-top: 4px; color: var(--soft); }
-.note-view { margin-top: 4px; color: var(--soft); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-view { margin-top: 4px; padding-bottom: 20px; cursor: text; color: var(--soft); line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
 .note-view a, .links a { color: #7db0ff; }
 .note-view a { text-decoration: underline; text-underline-offset: 3px; }
-.note-edit { min-height: 36px; color: var(--faint); font-size: 14px; }
+
 .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .links:empty { display: none; }
 .links a { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 38px; padding: 0 14px 0 10px; border-radius: 99px; background: #23304a; font-size: 14px; text-decoration: none; }

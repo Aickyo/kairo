@@ -122,7 +122,7 @@ function viewList() {
   const hollow = id === 'done' ? 'Rien de terminé pour le moment.' : 'Touche + pour ajouter une tâche.';
   return `${barTop({ data: 'data-act="back"', label: esc(from) }, name, smart ? '' : round('edit-place', area ? 'Options du domaine' : 'Options du projet', 'more'))}
     <h1 class="list-title">${icon}<span>${name}</span></h1>
-    ${home ? `<textarea id="place-note-${esc(id)}" class="place-note" data-place-note="${esc(id)}" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(home.note)}</textarea>` : ''}
+    ${home?.note ? `<textarea id="place-note-${esc(id)}" class="place-note" data-place-note="${esc(id)}" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(home.note)}</textarea>` : ''}
     ${projects.length ? heading('Projets') : ''}${projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(id)}">${projects.map(projectRow).join('')}</ul>` : ''}
     ${projects.length && (tasks.length || edit) ? heading('Tâches') : ''}${body}${empty ? `<p class="hollow">${hollow}</p>` : ''}
     ${closed.length ? fold('terminees', 'Terminées', closed.length, closed.map(t => taskRow(t, { place: false })).join('')) : ''}`;
@@ -149,7 +149,7 @@ function card() {
   const day = (value, label) => `<button type="button" data-act="e-day" data-day="${value}" aria-pressed="${(d.date ?? '') === value}">${label}</button>`;
   return `<li class="edit-card" data-k="t-${esc(d.id || d.key)}"><div class="edit-main"><span class="edit-box"></span><div>
       <input id="e-title" value="${esc(d.title)}" placeholder="Nouvelle tâche" aria-label="Titre" maxlength="200" autocomplete="off" enterkeyhint="done">
-      ${!d.typing && hasLink(d.note) ? `<div class="note-view" data-act="e-note">${linked(d.note)}</div><button type="button" class="note-edit" data-act="e-note">Modifier la note</button>`
+      ${!d.typing && hasLink(d.note) ? `<div class="note-view" data-act="e-note">${linked(d.note)}</div>`
     : `<textarea id="e-note" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(d.note)}</textarea><div class="links" id="e-links">${linkChips(d.note)}</div>`}</div></div>
     ${d.checks.length ? `<ul class="edit-checks">${d.checks.map((c, i) => `<li class="${c.done ? 'on' : ''}"><button type="button" class="dot" data-act="e-check" data-i="${i}" role="checkbox" aria-checked="${!!c.done}" aria-label="${esc(c.title || 'Étape')}"><i></i></button>
       <input id="e-c-${esc(c.id)}" data-check="${i}" value="${esc(c.title)}" placeholder="Étape" aria-label="Étape ${i + 1}" maxlength="200" autocomplete="off" enterkeyhint="next"><button type="button" class="dot" data-act="e-check-del" data-i="${i}" aria-label="Retirer l'étape ${i + 1}">${ICON.close}</button></li>`).join('')}</ul>` : ''}
