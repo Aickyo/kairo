@@ -562,7 +562,7 @@ export const SHEET_ACTIONS = {
   day: el => openDay(el.dataset.day),
   display: openDisplay, calendars: openCalendars,
   'health-more': () => ({ weights: openWeight, water: openWater }[S.current()] ?? openSteps)(), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
-  'steps-guide': openStepsGuide, 'steps-paste': pasteSteps,
+  'steps-guide': openStepsGuide, 'steps-paste': pasteSteps, 'steps-update': () => (/iPhone|iPad/.test(navigator.userAgent) ? S.runShortcut() : pasteSteps()),
   water: openWater, weather: openWeather, trains: openTrains, 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
   'cal-color': el => { palette = palette === el.dataset.id ? '' : el.dataset.id; openAgenda(); },

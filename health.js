@@ -19,10 +19,14 @@ const visible = () => Object.keys(MEASURES).filter(m => !app.state.hide[`health:
 export const current = () => (visible().includes(picked) ? picked : null);
 export const choose = m => { picked = m; };
 // En revenant sur l'onglet, on repart du bonhomme seul.
-export const unpick = () => { picked = shown = null; tall = 0; };
-const onPhone = /iPhone|iPad/.test(navigator.userAgent);
+export const unpick = () => { picked = waiting() ? 'steps' : null; shown = null; tall = 0; };
+// Raccourci lancé depuis Kairo : pendant dix minutes, on attend son relevé, même si l'iPhone a fermé Kairo entre-temps.
+const WAIT = 'kairo:wait';
+const setWait = on => { try { if (on) localStorage.setItem(WAIT, Date.now()); else localStorage.removeItem(WAIT); } catch { /* stockage indisponible */ } };
+export const waiting = () => { try { return Math.abs(Date.now() - Number(localStorage.getItem(WAIT))) < 6e5; } catch { return false; } };
 let avatar = null, loading = null, failed = false;
 
+const readWhen = () => { const d = new Date(app.state.stepsAt), day = L.dayKey(d); return day === app.today ? L.nowTime(d) : L.dayLabel(day, app.today).toLowerCase(); };
 const readLine = () => {
   const { stepsAt } = app.state, d = new Date(stepsAt), day = L.dayKey(d);
   if (!stepsAt) return 'Tes pas viendront de l\'app Santé';
@@ -45,9 +49,32 @@ export function spark(m) {
   const low = Math.min(...points.map(p => p.y)), high = Math.max(...points.map(p => p.y));
   return `<svg class="spark" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true" style="--c:${color}"><path vector-effect="non-scaling-stroke" d="M${points.map(p => `${(4 + p.x * 292).toFixed(1)} ${high === low ? 22 : (39 - (p.y - low) / (high - low) * 34).toFixed(1)}`).join('L')}"/></svg>`;
 }
+// Sept jours en barres : pleine couleur quand l'objectif est atteint.
+function week(m, goal) {
+  const values = app.state[m], { days } = L.stats(values, app.today), top = Math.max(goal, ...days.map(d => values[d] ?? 0)) || 1;
+  const say = n => (n === undefined ? 'pas de mesure' : m === 'walks' ? `${decimal(n)} km` : m === 'water' ? `${count(n)} ml` : `${count(n)} pas`);
+  return `<div class="step-bars week" role="img" aria-label="${days.map(d => `${L.dayLabel(d, app.today)} : ${say(values[d])}`).join(', ')}" style="--c:${MEASURES[m][2]};--goal:${goal / top * 100}%">${days.map(d => `<div class="${(values[d] ?? 0) >= goal ? 'won' : ''}${d === app.today ? ' now' : ''}"><p${goal ? '' : ' class="free"'}><i style="height:${(values[d] ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)][0].toUpperCase()}</span></div>`).join('')}</div>`;
+}
+// Trois chiffres utiles par mesure.
+function facts(m) {
+  const { stepGoal, waterGoal, walkGoal, waterGlass, weights } = app.state, goal = { steps: stepGoal, water: waterGoal, walks: walkGoal }[m];
+  if (m === 'weights') {
+    const from = L.addDays(app.today, -30), list = Object.keys(weights).filter(d => d >= from && d <= app.today).map(d => weights[d]), change = L.weightChange(app.state, app.today);
+    if (!list.length) return [];
+    return [['Sur 30 jours', !change ? '–' : change.by ? `${change.by > 0 ? '+' : '−'}${kilos(Math.abs(change.by))} kg` : 'Stable'], ['Plus bas', `${kilos(Math.min(...list))} kg`], ['Plus haut', `${kilos(Math.max(...list))} kg`]];
+  }
+  const s = L.stats(app.state[m], app.today, goal), mean = s.mean === null ? null : m === 'steps' ? Math.round(s.mean) : m === 'water' ? Math.round(s.mean / 10) * 10 : s.mean;
+  const average = [`Moyenne${s.trend ? ` <em>${s.trend > 0 ? '+' : '−'}${Math.abs(s.trend)} %</em>` : ''}`, mean === null ? '–' : m === 'steps' ? count(mean) : m === 'water' ? `${count(mean)} ml` : `${decimal(mean)} km`], wins = ['Objectif atteint', `${s.wins} jour${s.wins > 1 ? 's' : ''} sur 7`];
+  if (m === 'steps') return [average, ['Record', s.best === null ? '–' : count(s.best)], wins];
+  const left = Math.ceil((waterGoal - water()) / waterGlass);
+  if (m === 'water') return [average, ['Encore à boire', left > 0 ? `${left} verre${left > 1 ? 's' : ''}` : 'Rien'], wins];
+  return [average, ['Record', s.best === null ? '–' : `${decimal(s.best)} km`], walkGoal ? wins : ['Sur 7 jours', `${decimal(s.total)} km`]];
+}
+const factsRow = m => `<dl class="facts">${facts(m).map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>`;
+
 function details(m) {
-  const { steps, stepGoal, stepsAt, walks } = app.state, n = steps[app.today], last = L.lastWeight(app.state, app.today), change = L.weightChange(app.state, app.today);
-  if (m === 'weights') return { value: last ? `${kilos(last.kg)} kg` : '–', text: change ? changeLabel(change) : last ? `Pesée : ${L.dayLabel(last.day, app.today).toLowerCase()}` : 'Note ta première pesée' };
+  const { steps, stepGoal, stepsAt, walks } = app.state, n = steps[app.today], last = L.lastWeight(app.state, app.today);
+  if (m === 'weights') return { value: last ? `${kilos(last.kg)} kg` : '–', text: last ? `Pesée : ${L.dayLabel(last.day, app.today).toLowerCase()}` : 'Note ta première pesée' };
   if (m === 'water') return { value: `${count(water())} ml`, text: water() >= app.state.waterGoal ? 'Objectif atteint' : `sur ${count(app.state.waterGoal)} ml` };
   if (m === 'walks') return { value: walks[app.today] === undefined ? '–' : `${decimal(walks[app.today])} km`, text: !app.state.walkGoal ? "à pied aujourd'hui" : walks[app.today] >= app.state.walkGoal ? 'Objectif atteint' : `sur ${app.state.walkGoal} km` };
   return { value: n === undefined ? '–' : count(n), text: n >= stepGoal ? 'Objectif atteint' : `sur ${count(stepGoal)} pas` };
@@ -60,12 +87,15 @@ export function viewHealth() {
   const { stepsAt } = app.state, m = current(), d = m && details(m), turn = m && !shown ? ' opening' : '';
   shown = m;
   const note = failed ? `<div class="stage-note"><p>Ton bonhomme n'a pas pu se charger.</p>${button('avatar-retry', 'Réessayer')}</div>` : avatar ? '' : '<div class="stage-note"><p>Ton bonhomme arrive…</p></div>';
-  const actions = m === 'weights' ? button('weight', 'Noter mon poids', true) : m === 'water' ? drinks() : m !== 'steps' ? '' : stepsAt ? `${onPhone ? button('steps-run', 'Lire') : ''}${button('steps-paste', 'Coller mon relevé', true)}` : button('steps-guide', 'Préparer', true) + button('steps-paste', 'Coller mon relevé');
-  return `<div class="narrow steps-page${turn}">${head('', 'Santé')}
+  // Les pas : une seule commande. Discrète une fois le raccourci prêt, elle devient « Ajouter mes pas » au retour du raccourci.
+  const wait = m === 'steps' && waiting(), first = m === 'steps' && !stepsAt && !wait;
+  const actions = m === 'weights' ? button('weight', 'Noter mon poids', true) : m === 'water' ? drinks() : wait ? button('steps-paste', 'Ajouter mes pas', true) : first ? button('steps-guide', 'Préparer', true) + button('steps-update', 'Lire mes pas') : '';
+  const foot = m === 'steps' && !wait && !first ? `<button type="button" class="update" data-act="steps-update" aria-label="Mettre à jour mes pas. ${readLine()}">${ICON.sync}<b>Mettre à jour</b>${readWhen()}</button>` : wait ? 'Touche ce bouton, puis « Coller » si ton iPhone le demande' : m === 'steps' || m === 'walks' ? readLine() : visible().length ? '' : 'Choisis tes mesures dans les réglages.';
+  return `<div class="narrow steps-page${turn}${m ? ' picked' : ''}">${head('', 'Santé')}
     <div class="stage">${note}${visible().map(bubble).join('')}</div>
     ${m ? `<div class="measure"><button type="button" class="steps-now" data-act="health-more" aria-label="${MEASURES[m][0]} : ${d.value === '–' ? 'pas encore de mesure' : d.value}, ${d.text}. Voir le détail"><b${m === 'steps' ? ' id="steps-count"' : ''}>${d.value}</b><span>${d.text}</span></button>
-    ${spark(m)}</div>` : ''}${actions ? `<div class="steps-do">${actions}</div>` : ''}
-    <p class="hint">${m === 'steps' || m === 'walks' ? readLine() : visible().length ? '' : 'Choisis tes mesures dans les réglages.'}</p></div>`;
+    ${m === 'weights' ? spark(m) : week(m, { steps: app.state.stepGoal, water: app.state.waterGoal, walks: app.state.walkGoal }[m])}${factsRow(m)}</div>` : ''}${actions ? `<div class="steps-do">${actions}</div>` : ''}
+    <div class="hint">${foot}</div></div>`;
 }
 
 // Après chaque rendu : le même bonhomme reprend sa place dans la page.
@@ -119,6 +149,7 @@ export function retryAvatar() {
 export function takeSteps(text) {
   const { days, walks, why } = L.readSteps(text, app.today), before = app.state.steps[app.today] ?? 0;
   if (why) return why;
+  setWait(false);
   if (['weights', 'water'].includes(current())) choose('steps');
   L.keepSteps(app.state, { days, walks }, app.today, Date.now());
   commit();
@@ -140,4 +171,8 @@ function climb(from, to) {
     if (k < 1) requestAnimationFrame(next);
   });
 }
-export const runShortcut = () => { location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}`; };
+export const runShortcut = () => {
+  setWait(true);
+  app.render();
+  location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}`;
+};

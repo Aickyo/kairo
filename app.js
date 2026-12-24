@@ -9,7 +9,7 @@ import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
-import { viewHealth, placeAvatar, retryAvatar, runShortcut, choose, current, unpick, light } from './health.js';
+import { viewHealth, placeAvatar, retryAvatar, choose, current, unpick, light, waiting } from './health.js';
 import { createHero } from './hero.js';
 import { initGestures, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
@@ -127,7 +127,6 @@ const ACTIONS = {
   'train-way': () => { setWay(way() === 'paris' ? 'mitry' : 'paris'); app.render(); },
   'train-retry': () => syncTrains(true),
   'health-pick': el => { choose(current() === el.dataset.m ? null : el.dataset.m); app.render(); },
-  'steps-run': runShortcut,
   'avatar-retry': retryAvatar,
   add: () => (app.tab === 'tasks' ? openMenu() : addHere()),
   doses: el => { showDoses(el.dataset.id); app.render(); $('.doses')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
@@ -294,7 +293,7 @@ async function syncTrains(force) {
   if (!seen() || app.state.hide['home:rer']) return;
   if (await refreshTrains(force === true) && seen() && !busy() && !document.activeElement?.matches('#view input')) app.render();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) keepEdit(); else tick(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) return keepEdit(); tick(); if (app.tab === 'health' && waiting() && !document.querySelector('dialog[open]')) { choose('steps'); app.render(); } });
 setInterval(tick, 15000);
 $('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) onPageScroll(e.target); }, true);
 
@@ -303,7 +302,7 @@ $('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) o
 // L'agenda gardé sur l'appareil se lit d'abord : le bandeau en dépend. On n'attend pas plus de 0,3 s.
 const loaded = agenda.start(app.today).catch(() => {});
 await Promise.race([loaded, new Promise(r => setTimeout(r, 300))]);
-try { if (sessionStorage.getItem('kairo:tab') === 'health') app.tab = 'health'; sessionStorage.removeItem('kairo:tab'); } catch { /* stockage indisponible */ }
+try { if (sessionStorage.getItem('kairo:tab') === 'health' || waiting()) app.tab = 'health'; sessionStorage.removeItem('kairo:tab'); } catch { /* stockage indisponible */ }
 app.render();
 arrive();
 app.onSave();

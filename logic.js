@@ -127,6 +127,19 @@ export function normalize(raw) {
   };
 }
 
+// Résumé d'une mesure quotidienne. La journée en cours fausserait la moyenne : elle n'y compte pas.
+export function stats(values, today, goal = 0) {
+  const span = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => addDays(today, from + i));
+  const read = days => days.map(d => values[d]).filter(n => n !== undefined), sum = list => list.reduce((a, b) => a + b, 0), mean = list => (list.length ? sum(list) / list.length : null);
+  const last = read(span(-7, -1)), before = read(span(-14, -8)), days = span(-6, 0), all = Object.keys(values).filter(d => d <= today);
+  return {
+    days, mean: mean(last), total: sum(read(days)), best: all.length ? Math.max(...all.map(d => values[d])) : null,
+    wins: goal ? read(days).filter(n => n >= goal).length : 0,
+    // Écart avec la semaine d'avant, en pour cent, s'il y a assez de jours pour comparer.
+    trend: last.length > 3 && before.length > 3 && mean(before) ? Math.round((mean(last) / mean(before) - 1) * 100) : null,
+  };
+}
+
 /* ---------- Lumière du jour ---------- */
 
 // Lever et coucher du soleil, en minutes depuis minuit (à quelques minutes près). offset : minutes de décalage avec l'heure universelle.
