@@ -9,18 +9,19 @@ import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
+import { viewSteps, placeAvatar, retryAvatar, runShortcut } from './steps.js';
 import { createHero } from './hero.js';
 import { initGestures, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
 import { calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
 
 const hero = createHero(), busy = () => gesturing() || adding();
-const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, routines: viewRoutines, settings: viewSettings };
-const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['settings', 'Réglages']];
+const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, steps: viewSteps, routines: viewRoutines, settings: viewSettings };
+const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['steps', 'Pas'], ['settings', 'Réglages']];
 let shown = ''; // écran affiché
 
 app.render = function render() {
-  const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
+  const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id === 'steps' ? 'footsteps' : id]}<span>${label}</span></button>`;
   $('#nav').innerHTML = `<b class="logo">Kairo</b>${TABS.map(link).join('')}`;
   $('#fab').hidden = app.tab !== 'tasks' || app.list === 'done' || editing();
 
@@ -53,6 +54,7 @@ app.render = function render() {
   if (same) $(same)?.focus({ preventScroll: true });
   const slot = $('.hero');
   if (slot) { slot.prepend(hero.canvas); hero.draw(); restorePage(fresh); }
+  placeAvatar();
   play(before);
   turnBoard(fresh);
   refreshSheet();
@@ -123,6 +125,8 @@ const ACTIONS = {
   back: () => go(() => { app.list = backTarget(); app.trail.pop(); }, -1),
   'train-way': () => { setWay(way() === 'paris' ? 'mitry' : 'paris'); app.render(); },
   'train-retry': () => syncTrains(true),
+  'steps-run': runShortcut,
+  'avatar-retry': retryAvatar,
   add: () => (app.tab === 'tasks' ? openMenu() : addHere()),
   doses: el => { showDoses(el.dataset.id); app.render(); $('.doses')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
   'cal-toggle': el => {
@@ -296,6 +300,7 @@ $('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) o
 // L'agenda gardé sur l'appareil se lit d'abord : le bandeau en dépend. On n'attend pas plus de 0,3 s.
 const loaded = agenda.start(app.today).catch(() => {});
 await Promise.race([loaded, new Promise(r => setTimeout(r, 300))]);
+try { if (sessionStorage.getItem('kairo:tab') === 'steps') app.tab = 'steps'; sessionStorage.removeItem('kairo:tab'); } catch { /* stockage indisponible */ }
 app.render();
 arrive();
 app.onSave();

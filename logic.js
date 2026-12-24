@@ -41,6 +41,7 @@ export const emptyState = () => ({
   routines: [], tasks: [], done: {}, skips: {}, dismissed: {}, reviews: { day: '', week: '' },
   water: {}, sips: { day: '', list: [] }, waterGoal: 1500, waterGlass: 250, // en millilitres
   place: null, // ville de la météo : { name, lat, lon }
+  steps: {}, stepGoal: 10000, stepsAt: 0, // pas par jour, objectif, moment du dernier relevé
   hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
 });
 
@@ -68,9 +69,11 @@ export function nextDrink(state, day, time) {
   return toTime(Math.min(end, Math.round((from + (end - from) / Math.ceil(left / state.waterGlass)) / 5) * 5));
 }
 export function setWater(state, key, by) {
-  if (key === 'waterGoal') state.waterGoal = clamp(state.waterGoal + by, 250, 6000, 1500);
+  if (key === 'stepGoal') state.stepGoal = clamp(state.stepGoal + by, 1000, 50000, 10000);
+  else if (key === 'waterGoal') state.waterGoal = clamp(state.waterGoal + by, 250, 6000, 1500);
   else state.waterGlass = clamp(state.waterGlass + by, 50, 1000, 250);
 }
+const MAX_STEPS = 200000;
 export const liters = ml => `${(ml / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} L`;
 
 const isDay = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s);
@@ -113,6 +116,8 @@ export function normalize(raw) {
     water: Object.fromEntries(Object.entries(isObject(raw.water) ? raw.water : {}).filter(([d, n]) => isDay(d) && n > 0).map(([d, n]) => [d, clamp(Number(n), 0, 20000, 0)])),
     sips: { day: isDay(raw.sips?.day) ? raw.sips.day : '', list: (Array.isArray(raw.sips?.list) ? raw.sips.list : []).filter(s => Number.isFinite(s?.ml)).map(s => ({ ml: s.ml, time: /^\d\d:\d\d$/.test(s.time) ? s.time : '' })) },
     waterGoal: clamp(raw.waterGoal, 250, 6000, 1500), waterGlass: clamp(raw.waterGlass, 50, 1000, 250),
+    steps: Object.fromEntries(Object.entries(isObject(raw.steps) ? raw.steps : {}).filter(([d, n]) => isDay(d) && Number.isFinite(n) && n >= 0).map(([d, n]) => [d, clamp(n, 0, MAX_STEPS, 0)])),
+    stepGoal: clamp(raw.stepGoal, 1000, 50000, 10000), stepsAt: Number.isFinite(raw.stepsAt) && raw.stepsAt > 0 ? raw.stepsAt : 0,
     place: isObject(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: text(p.name, 80), lat: p.lat, lon: p.lon } : null,
     hide: flags(raw.hide), closed: flags(raw.closed),
   };
@@ -546,3 +551,46 @@ export function readAlerts(raw) {
 }
 export const minutesTo = (at, now) => Math.floor(at / 60000) - Math.floor(now / 60000);
 export const nextTrains = (list, way, now) => (list ?? []).filter(t => t.way === way && minutesTo(t.at, now) >= 0);
+
+/* ---------- Pas ---------- */
+
+// « 5 320 », « 5,320 » ou « 5320.0 » : trois chiffres après un séparateur sont des milliers, sauf après un grand nombre.
+function readCount(text) {
+  const m = text.replace(/[\s\u00a0\u202f]/g, '').match(/\d+(?:[.,]\d+)*/);
+  if (!m) return null;
+  const parts = m[0].split(/[.,]/), whole = parts[0].length <= 3 && parts.slice(1).every(x => x.length === 3);
+  const n = Math.round(Number(whole ? parts.join('') : `${parts[0]}.${parts[1] ?? 0}`));
+  return n <= MAX_STEPS ? n : null;
+}
+function readDay(line) {
+  const at = (m, y, mo, d) => { const day = `${y}-${pad(mo)}-${pad(d)}`; return isDay(day) && dayKey(toDate(day)) === day ? { day, rest: line.replace(m[0], ' ') } : null; };
+  let m = line.match(/(\d{4})-(\d{1,2})-(\d{1,2})(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?/);
+  if (m) return at(m, m[1], m[2], m[3]);
+  m = line.match(/(\d{1,2})[/.](\d{1,2})[/.](\d{4}|\d{2})(?!\d)/);
+  if (m) return at(m, m[3].length === 2 ? `20${m[3]}` : m[3], m[2], m[1]);
+  m = line.match(/(\d{1,2})(?:er)?\s+(\p{L}{3,9})\.?\s+(\d{4})/u);
+  const month = m ? MONTHS.findIndex(x => plain(x).startsWith(plain(m[2].toLowerCase()))) : -1;
+  return month < 0 ? null : at(m, m[3], month + 1, m[1]);
+}
+// Le relevé copié par le raccourci : une ligne par jour, date puis nombre de pas. Un nombre seul vaut pour aujourd'hui.
+export function readSteps(text, today) {
+  const source = String(text ?? '').slice(0, 20000).normalize('NFC').trim(), days = {};
+  if (/^[\d\s.,\u00a0\u202f]+(?:pas)?$/.test(source) && !/\n/.test(source) && !readDay(source)) {
+    const n = readCount(source);
+    return n === null ? { days, why: 'none' } : { days: { [today]: n }, why: '' };
+  }
+  for (const line of source.split(/\r?\n/)) {
+    const found = readDay(line);
+    if (!found || found.day > today) continue;
+    const n = readCount(found.rest.replace(/(?:à|,)?\s*\d{1,2}[:h]\d{2}(?::\d{2})?/g, ' '));
+    if (n === null) continue;
+    if (found.day in days) return { days: {}, why: 'group' };
+    days[found.day] = n;
+  }
+  return { days, why: Object.keys(days).length ? '' : 'none' };
+}
+// Le premier jour d'un relevé peut être coupé : pour un jour passé, on garde le plus grand nombre.
+export function keepSteps(state, days, today, at) {
+  for (const [day, n] of Object.entries(days)) state.steps[day] = day === today ? n : Math.max(n, state.steps[day] ?? 0);
+  state.stepsAt = at;
+}

@@ -1,6 +1,8 @@
 // Réseau d'abord (les mises à jour arrivent seules), copie locale si le réseau manque ou traîne.
-const CACHE = 'kairo-17';
-const FILES = ['./', 'style.css', 'app.js', 'store.js', 'home.js', 'tasks.js', 'gestures.js', 'plus.js', 'motion.js', 'views.js', 'parts.js', 'settings.js', 'weather.js', 'train.js', 'sheets.js', 'logic.js', 'ics.js', 'agenda.js', 'hero.js', 'manifest.webmanifest',
+const CACHE = 'kairo-18';
+// Le personnage en 3D est lourd : téléchargé à la première ouverture de l'onglet Pas, puis gardé. Changer ce nom quand 3d/ change.
+const HEAVY = 'kairo-3d-1';
+const FILES = ['./', 'style.css', 'app.js', 'store.js', 'home.js', 'tasks.js', 'gestures.js', 'plus.js', 'motion.js', 'views.js', 'parts.js', 'settings.js', 'weather.js', 'train.js', 'steps.js', 'avatar.js', 'sheets.js', 'logic.js', 'ics.js', 'agenda.js', 'hero.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', e => {
@@ -10,13 +12,23 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   // github.io est partagé entre tous les projets d'un compte : ne toucher qu'aux caches de Kairo.
   e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k.startsWith('kairo-') && k !== CACHE).map(k => caches.delete(k))))
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('kairo-') && k !== CACHE && k !== HEAVY).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', e => {
   const { request } = e;
   if (request.method !== 'GET' || !request.url.startsWith(self.registration.scope)) return;
+  if (request.url.startsWith(`${self.registration.scope}3d/`)) {
+    e.respondWith(caches.open(HEAVY).then(async c => {
+      const kept = await c.match(request.url);
+      if (kept) return kept;
+      const response = await fetch(request.url);
+      if (response.ok) await c.put(request.url, response.clone()).catch(() => {});
+      return response;
+    }));
+    return;
+  }
   const key = request.mode === 'navigate' ? self.registration.scope : request.url;
   const network = fetch(key, { cache: 'no-cache' }).then(async response => {
     if (response.ok) await (await caches.open(CACHE)).put(key, response.clone());

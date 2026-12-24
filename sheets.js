@@ -4,6 +4,7 @@ import * as agenda from './agenda.js';
 import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } from './store.js';
 import * as W from './weather.js';
 import * as T from './train.js';
+import * as S from './steps.js';
 import { eventRow } from './parts.js';
 import { homeOptions } from './tasks.js';
 import { calm, EASE } from './motion.js';
@@ -318,6 +319,46 @@ function openWater() {
     <div class="set-box">${stepper('waterGoal', 'Objectif par jour', L.liters(state.waterGoal), 250)}${stepper('waterGlass', "Taille d'un verre", `${state.waterGlass} ml`, 50)}</div></div>`, openWater);
 }
 
+/* ---------- Pas ---------- */
+
+function openSteps() {
+  const { state, today } = app, days = Array.from({ length: 7 }, (_, i) => L.addDays(today, i - 6)), known = days.filter(d => state.steps[d] !== undefined);
+  // La journée en cours fausserait la moyenne.
+  const past = known.filter(d => d !== today), mean = past.length ? Math.round(past.reduce((sum, d) => sum + state.steps[d], 0) / past.length) : null;
+  const top = Math.max(state.stepGoal, ...known.map(d => state.steps[d]));
+  openSheet(`<div class="sheet-body">${sheetHead('7 derniers jours')}
+    <div class="lead">${mean === null ? '<p>Tes jours apparaîtront après ton premier relevé.</p>' : `<strong class="huge">${S.count(mean)}</strong><p>pas par jour en moyenne, sans compter aujourd'hui</p>`}</div>
+    <div class="step-bars" role="img" aria-label="${days.map(d => `${L.dayLabel(d, today)} : ${state.steps[d] === undefined ? 'pas de relevé' : `${S.count(state.steps[d])} pas`}`).join(', ')}" style="--goal:${state.stepGoal / top * 100}%">
+      ${days.map(d => { const n = state.steps[d]; return `<div class="${n >= state.stepGoal ? 'won' : ''}${d === today ? ' now' : ''}"><small>${n === undefined ? '–' : S.count(n)}</small><p><i style="height:${(n ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)].slice(0, 3)}</span></div>`; }).join('')}</div>
+    <div class="set-box">${stepper('stepGoal', 'Objectif par jour', S.count(state.stepGoal), 500)}<button type="button" class="set-row" data-act="steps-guide"><span>Raccourci de l'iPhone</span>${ICON.next}</button></div></div>`, openSteps);
+}
+function openStepsGuide() {
+  const step = (title, text) => `<li><b>${title}</b><p>${text}</p></li>`;
+  openSheet(`<div class="sheet-body">${sheetHead('Préparer mon raccourci')}
+    <p class="lead">À faire une seule fois, sur ton iPhone. Les noms peuvent changer un peu selon ta version d'iOS.</p>
+    <ol class="steps">
+      ${step('Crée le raccourci', `Ouvre l'app Raccourcis, touche +, puis renomme-le exactement « ${S.SHORTCUT} ».`)}
+      ${step('Rechercher des échantillons de santé', 'Ajoute cette action. Type : <b>Nombre de pas</b>. Date de début : dans les <b>7 derniers jours</b>. Regrouper par : <b>Jour</b>. Laisse la limite désactivée.')}
+      ${step('Répéter avec chacun', 'Ajoute cette action : elle reprend toute seule les échantillons.')}
+      ${step('Texte', 'Place cette action <b>à l\'intérieur</b> de la répétition. Insère la variable <b>Élément répété</b>, touche-la et choisis <b>Date de début</b>. Tape un espace, le signe = et un espace. Insère encore <b>Élément répété</b>, touche-la et choisis <b>Valeur</b>.')}
+      ${step('Copier dans le presse-papiers', 'Place cette action tout en bas, <b>après</b> « Terminer la répétition ». Elle doit copier <b>Résultats de la répétition</b>.')}
+      ${step('Essaie', 'Lance le raccourci, autorise l\'accès aux pas, puis reviens dans Kairo.')}
+    </ol>
+    <button type="button" class="quiet white wide" data-act="steps-paste">Coller mes pas</button>
+    <p class="hint">Compare une fois avec l'app Santé. Tes pas restent sur cet appareil et dans tes copies de sauvegarde.</p></div>`);
+}
+// Le téléphone demande de confirmer le collage. S'il refuse, on peut coller à la main.
+async function pasteSteps() {
+  let text;
+  try { text = await navigator.clipboard.readText(); } catch { return openStepsPaste(); }
+  if (S.takeSteps(text) && sheet.open) sheet.close();
+}
+function openStepsPaste() {
+  openSheet(`<form method="dialog" id="steps-paste">${sheetHead('Coller mes pas')}
+    <label class="field"><span class="label">Garde le doigt appuyé dans la case, puis touche « Coller »</span><textarea name="text" rows="7" autocomplete="off" spellcheck="false"></textarea></label>
+    <button class="pill full">Ajouter<i>${ICON.check}</i></button></form>`);
+}
+
 function openWeather() {
   const { place } = app.state, data = W.weather(place);
   if (!data) return openCity();
@@ -461,6 +502,7 @@ export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
   display: openDisplay, calendars: openCalendars,
+  'steps-week': openSteps, 'steps-guide': openStepsGuide, 'steps-paste': pasteSteps,
   water: openWater, weather: openWeather, trains: openTrains, 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
   'cal-color': el => { palette = palette === el.dataset.id ? '' : el.dataset.id; openAgenda(); },
@@ -584,6 +626,7 @@ sheet.addEventListener('submit', e => {
   if (e.target.id === 'evening') return addTomorrow(String(data.get('next')).trim());
   if (e.target.id === 'city') return findCity(String(data.get('q')).trim());
   if (e.target.id === 'train-key') return saveTrainKey(String(data.get('key')).trim());
+  if (e.target.id === 'steps-paste') { if (S.takeSteps(String(data.get('text')))) sheet.close(); return; }
   if (e.target.id === 'agenda') return saveAgenda(String(data.get('key')).trim());
   if (e.target.id === 'welcome') {
     app.state.name = String(data.get('name')).trim();
