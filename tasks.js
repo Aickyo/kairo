@@ -16,6 +16,7 @@ function taskRow(t, { date = true, place = true } = {}) {
 const TINTS = ['#5cc8f2', '#ffb347', '#f2789f', '#b39bff', '#6fcf97', '#f2cf66'];
 const tint = id => { const i = app.state.areas.findIndex(a => a.id === id); return `--a:${i < 0 ? '#6ea8ff' : TINTS[i % TINTS.length]}`; };
 
+const mark = a => `<i class="mark">${ICON[L.areaIcon(a)]}</i>`;
 function ring(p, big = false) {
   const s = L.projectStatus(app.state, p);
   return `<button type="button" class="ring${s.complete ? ' full' : ''}${big ? ' big' : ''}" data-act="ring" data-id="${esc(p.id)}" role="checkbox" aria-checked="${s.complete}" aria-label="Projet ${esc(p.title)}, ${s.part} % terminé"><i data-fill="${esc(p.id)}" style="--p:${s.complete ? 100 : s.part}%">${ICON.check}</i></button>`;
@@ -52,7 +53,7 @@ function placesBody() {
   const area = a => {
     if (hide[`area:${a.id}`]) return '';
     const projects = visible(state.projects.filter(p => p.area === a.id)), open = !!closed[`open:${a.id}`];
-    return `<li class="area" style="${tint(a.id)}"><div class="area-head" data-k="a-${esc(a.id)}" data-drop="area:${esc(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><i class="mark"></i><b>${esc(a.title)}</b></button>
+    return `<li class="area" style="${tint(a.id)}"><div class="area-head" data-k="a-${esc(a.id)}" data-drop="area:${esc(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}">${mark(a)}<b>${esc(a.title)}</b></button>
       ${projects.length ? `<button type="button" class="chevron" data-act="fold" data-key="open:${esc(a.id)}" aria-expanded="${open}" aria-label="${open ? 'Replier' : 'Déplier'} ${esc(a.title)}">${ICON.down}</button>` : '<span class="chevron"></span>'}</div>
       ${open || !projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(a.id)}">${projects.map(projectRow).join('')}</ul>` : ''}</li>`;
   };
@@ -68,7 +69,7 @@ function results(text) {
   const areas = state.areas.filter(a => has(a.title)), projects = state.projects.filter(p => has(p.title));
   const tasks = state.tasks.filter(t => has(t.title) || has(t.note) || t.checks?.some(c => has(c.title))).sort((a, b) => !!a.doneOn - !!b.doneOn).slice(0, 60);
   if (!areas.length && !projects.length && !tasks.length) return `<p class="hollow">Aucun résultat pour « ${esc(text)} ».</p>`;
-  return `<ul class="projects">${areas.map(a => `<li class="area-head" style="${tint(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><i class="mark"></i><b>${esc(a.title)}</b></button></li>`).join('')}${projects.map(projectRow).join('')}</ul>
+  return `<ul class="projects">${areas.map(a => `<li class="area-head" style="${tint(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}">${mark(a)}<b>${esc(a.title)}</b></button></li>`).join('')}${projects.map(projectRow).join('')}</ul>
     <ul class="list">${tasks.map(t => taskRow(t)).join('')}</ul>`;
 }
 
@@ -101,7 +102,7 @@ function viewList() {
     const days = [...new Set(tasks.slice(0, 200).map(t => t.doneOn))];
     body = days.map(d => `<h3>${esc(L.dayLabel(d, today))}</h3><ul class="list">${tasks.filter(t => t.doneOn === d).map(t => taskRow(t, { date: false })).join('')}</ul>`).join('');
   } else if (id === 'all') {
-    const link = (p, tag) => `<${tag} style="${tint(tag === 'h2' ? p.id : p.area)}" data-k="g-${esc(p.id)}"><button type="button" data-act="open" data-list="${esc(p.id)}">${tag === 'h2' ? '<i class="mark"></i>' : ''}<span>${esc(p.title)}</span>${ICON.next}</button></${tag}>`;
+    const link = (p, tag) => `<${tag} style="${tint(tag === 'h2' ? p.id : p.area)}" data-k="g-${esc(p.id)}"><button type="button" data-act="open" data-list="${esc(p.id)}">${tag === 'h2' ? mark(p) : ''}<span>${esc(p.title)}</span>${ICON.next}</button></${tag}>`;
     const own = p => tasks.filter(t => t.home === p.id);
     const part = p => (own(p).length ? link(p, 'h3') + ul(own(p), { place: false }, { home: p.id }) : '');
     body = ul(tasks.filter(t => !t.home), { place: false }, { home: '' }) + state.areas.map(a => {
@@ -115,7 +116,7 @@ function viewList() {
         ${ul(tasks.filter(t => t.section === s.id), { place: false }, { section: s.id, home: id })}</div>`).join('');
   } else body = ul(tasks, { place: !!smart, date: id !== 'today' || tasks.some(t => t.date < today) }, area ? { home: id } : {});
 
-  const icon = smart ? `<span class="tile-icon deck-${id}">${deckIcon(id)}</span>` : area ? '<i class="mark"></i>' : ring(project, true), name = esc(smart ?? home.title);
+  const icon = smart ? `<span class="tile-icon deck-${id}">${deckIcon(id)}</span>` : area ? mark(area) : ring(project, true), name = esc(smart ?? home.title);
   const heading = label => `<div class="strip-head" data-k="h-${label}"><h2>${label}</h2></div>`;
   const empty = !tasks.length && !edit && !projects.length && !project?.sections?.length;
   const hollow = id === 'done' ? 'Rien de terminé pour le moment.' : 'Touche + pour ajouter une tâche.';

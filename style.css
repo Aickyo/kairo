@@ -142,7 +142,8 @@ details { margin: 18px 4px 0; }
 .layer { position: fixed; pointer-events: none; }
 .list-title { display: flex; align-items: center; gap: 12px; margin: 0 4px 16px; font-size: 28px; }
 .list-title > span:last-child { min-width: 0; overflow-wrap: anywhere; }
-.list-title .mark { width: 12px; height: 12px; margin: 0 2px; }
+.list-title .mark { width: 36px; height: 36px; border-radius: 12px; }
+.list-title .mark svg { width: 21px; height: 21px; }
 .tile-icon { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; color: #fff; }
 .tile-icon svg { width: 20px; height: 20px; stroke-width: 2; }
 .tile-icon .deck-date { width: 19px; height: 19px; border-width: 1.6px; border-top-width: 5px; border-radius: 5px; font-size: 9px; }
@@ -399,8 +400,9 @@ summary span { font-weight: 400; margin-left: 6px; }
 /* Un domaine se lit d'abord, ses projets ensuite, partout de la même façon. */
 .tasks .area { margin: 0 4px; padding: 4px 0; border-top: 1px solid var(--line); }
 .tasks .area:first-child { border-top: 0; }
-.mark { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--a); box-shadow: 0 0 12px color-mix(in srgb, var(--a) 60%, #0000); }
-.place.title .mark { margin: 0 21px 0 8px; }
+.mark { width: 28px; height: 28px; border-radius: 9px; flex: none; display: grid; place-items: center; background: color-mix(in srgb, var(--a) 20%, #0000); color: var(--a); }
+.mark svg, .group h2 .mark svg { width: 17px; height: 17px; color: inherit; stroke-width: 1.900; }
+.place.title .mark { margin: 0 12px 0 -2px; }
 .tasks .place.title { gap: 0; min-height: 48px; }
 .tasks .place.title b, .group h2 { font-size: 18px; font-weight: 660; letter-spacing: -.025em; }
 .tasks .area .projects { margin: 0; }
@@ -418,7 +420,7 @@ summary span { font-weight: 400; margin-left: 6px; }
 .group { margin-top: 22px; }
 .group h2 { margin: 0 4px; }
 .group h2 button, .tasks h3 > button:only-child { min-height: 44px; display: flex; align-items: center; gap: 4px; text-align: left; }
-.group h2 .mark { margin: 0 17px 0 8px; }
+.group h2 .mark { margin: 0 8px 0 -2px; }
 .group h2 svg { width: 18px; height: 18px; color: var(--faint); }
 .group h3 { margin-top: 4px; }
 .hollow { padding: 90px 30px; text-align: center; color: var(--faint); }
@@ -458,6 +460,18 @@ summary span { font-weight: 400; margin-left: 6px; }
 .links a { display: flex; align-items: center; gap: 6px; max-width: 100%; min-height: 38px; padding: 0 14px 0 10px; border-radius: 99px; background: #23304a; font-size: 14px; text-decoration: none; }
 .links svg { width: 17px; height: 17px; flex: none; }
 .links span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-link { flex: none; display: flex; align-items: center; gap: 5px; max-width: 128px; min-height: 34px; margin: 0 6px 0 0; padding: 0 12px 0 9px; border-radius: 99px; background: #1b2740; color: #8ab8ff; font-size: 13px; text-decoration: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.row-link.short { width: 38px; padding: 0; justify-content: center; }
+.row-link svg { width: 16px; height: 16px; flex: none; }
+.row-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icons { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.icons legend { margin-bottom: 10px; padding: 0; }
+.icons label { position: relative; }
+.icons input, .icons b { position: absolute; width: 1px; height: 1px; min-height: 0; opacity: 0; overflow: hidden; }
+.icons span { height: 48px; display: grid; place-items: center; border-radius: 14px; background: var(--raised); color: var(--soft); }
+.icons svg { width: 23px; height: 23px; }
+.icons input:checked + span { background: #fff; color: #000; }
+.icons input:focus-visible + span { outline: 2px solid #3b82f6; outline-offset: 2px; }
 .edit-checks { margin: 10px 0 0 32px; }
 .edit-checks li { display: flex; align-items: center; border-top: 1px solid #2d2d34; }
 .edit-checks li:last-child { border-bottom: 1px solid #2d2d34; }

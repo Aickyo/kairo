@@ -190,6 +190,7 @@ export function openPlace(values) {
   openSheet(`<form method="dialog" id="place">${sheetHead(place.id ? `Modifier le ${name}` : `Nouveau ${name}`)}
     <input id="p-title" class="big" name="title" value="${esc(place.title)}" placeholder="${isArea ? 'Voyages & loisirs' : 'À acheter'}" aria-label="Nom" maxlength="200" autocomplete="off">
     ${isArea ? '' : `<label class="field"><span class="label">Domaine</span><select name="area"><option value="">Aucun</option>${app.state.areas.map(a => `<option value="${esc(a.id)}"${a.id === place.area ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select></label>`}
+    ${isArea ? `<fieldset class="icons"><legend class="label">Icône</legend>${Object.entries(L.AREA_ICONS).map(([id, label]) => `<label><input type="radio" name="icon" value="${id}"${id === (place.id ? L.areaIcon(place) : '') ? ' checked' : ''}><span>${ICON[id]}</span><b>${label}</b></label>`).join('')}</fieldset>` : ''}
     <button class="pill full">Enregistrer<i>${ICON.check}</i></button>
     ${place.id ? `<div class="chips">${isArea ? '<button type="button" data-act="hide-area">Masquer</button>' : ''}<button type="button" class="danger" data-act="delete-place">Supprimer le ${name}</button></div><p class="hint">Ses tâches ne sont pas perdues : elles restent dans « Toutes ».</p>` : ''}</form>`);
   if (!place.id) $('#p-title').focus();
@@ -198,7 +199,8 @@ function savePlace(data) {
   const { state } = app, title = String(data.get('title')).trim(), isArea = place.type === 'area';
   if (!title) return problem('Donne un nom pour enregistrer.', '#p-title');
   const pool = isArea ? state.areas : state.projects;
-  const values = isArea ? { title } : { title, area: String(data.get('area')) };
+  // Sans choix, l'icône suit le nom.
+  const icon = data.get('icon'), values = isArea ? { title, ...(icon && (!place.id || place.icon || icon !== L.areaIcon(place)) ? { icon } : {}) } : { title, area: String(data.get('area')) };
   const found = pool.find(x => x.id === place.id);
   if (found) Object.assign(found, values);
   else { const id = L.uid(), at = pool.findIndex(x => x.id === place.before); pool.splice(at < 0 ? pool.length : at, 0, { id, ...values }); app.trail.push(app.list); app.list = id; }

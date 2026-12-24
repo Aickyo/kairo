@@ -35,6 +35,16 @@ const starterAreas = () => [
 ];
 const starterProjects = () => [{ id: 'p-acheter', title: 'À acheter', area: 'd-achats' }, { id: 'p-vendre', title: 'À vendre', area: 'd-achats' }];
 
+// Icônes d'un domaine : celle choisie, sinon une devinée d'après son nom.
+export const AREA_ICONS = { home: 'Maison', basket: 'Achats', plane: 'Voyage', work: 'Travail', people: 'Famille et amis', health: 'Santé', wallet: 'Argent', car: 'Voiture', book: 'Études', tools: 'Travaux', gift: 'Cadeau', star: 'Étoile' };
+const GUESSES = [['basket', /achat|course|envie|shopping/], ['plane', /voyage|vacance|loisir|sortie/], ['work', /travail|boulot|bureau|pro\b|client/], ['people', /famille|ami|enfant/], ['health', /sante|sport|bien-etre/],
+  ['wallet', /argent|budget|finance|banque|admin|papier/], ['car', /voiture|auto|moto|garage/], ['book', /etude|cours|lecture|livre|ecole/], ['tools', /travaux|brico|jardin/], ['gift', /cadeau|noel|anniversaire/], ['home', /maison|appart|perso|quotidien|menage/]];
+export function areaIcon({ icon, title }) {
+  if (Object.hasOwn(AREA_ICONS, icon ?? '')) return icon;
+  const name = title.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return GUESSES.find(([, words]) => words.test(name))?.[0] ?? 'star';
+}
+
 // task.home : identifiant d'un domaine ou d'un projet, '' si elle n'est dans aucune liste.
 export const emptyState = () => ({
   v: 2, name: '', ready: false, areas: starterAreas(), projects: starterProjects(),
@@ -100,7 +110,7 @@ export function normalize(raw) {
   })).filter(r => r.versions.length);
   // Les données d'avant les domaines (v1) reçoivent ceux de départ.
   const named = list => list.filter(x => isObject(x) && x.id).map(x => ({ ...x, id: text(x.id, 40), title: text(x.title, 200) }));
-  const areas = Array.isArray(raw.areas) ? named(raw.areas).map(({ id, title, note }) => ({ id, title, ...(note ? { note: text(note, 5000) } : {}) })) : starterAreas();
+  const areas = Array.isArray(raw.areas) ? named(raw.areas).map(({ id, title, note, icon }) => ({ id, title, ...(Object.hasOwn(AREA_ICONS, icon ?? '') ? { icon } : {}), ...(note ? { note: text(note, 5000) } : {}) })) : starterAreas();
   const projects = (Array.isArray(raw.projects) ? named(raw.projects) : starterProjects())
     .map(({ id, title, area, doneOn, note, sections }) => ({ id, title, ...(note ? { note: text(note, 5000) } : {}), ...(Array.isArray(sections) ? { sections: named(sections).map(s => ({ id: s.id, title: s.title })) } : {}), area: areas.some(a => a.id === area) ? area : '', ...(isDay(doneOn) ? { doneOn } : {}) }));
   const homes = new Set([...areas, ...projects].map(x => x.id));
@@ -349,7 +359,7 @@ export function splitLinks(text) {
     let link = m[0].replace(/[.,;:!?»'\]]+$/, '');
     while (link.endsWith(')') && link.split(')').length > link.split('(').length) link = link.slice(0, -1);
     const href = /^https?:/i.test(link) ? link : `https://${link}`;
-    if (!URL.canParse?.(href) && URL.canParse) continue;
+    try { new URL(href); } catch { continue; }
     if (m.index > last) parts.push({ text: text.slice(last, m.index) });
     parts.push({ text: link, href });
     last = m.index + link.length;
