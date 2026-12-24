@@ -13,14 +13,6 @@ function swipes(o) {
   return ['delete', !o.date || o.date <= app.today ? 'tomorrow' : 'today'];
 }
 
-// Le premier lien de la note, à toucher depuis la liste ; à côté d'une date, l'icône suffit.
-function rowLink(o, short) {
-  const link = o.kind === 'task' && !o.done && o.note && !app.state.hide.details ? L.splitLinks(o.note).find(p => p.href) : null;
-  if (!link) return '';
-  const site = new URL(link.href).hostname.replace(/^www\./, '');
-  return `<a class="row-link${short ? ' short' : ''}" href="${esc(link.href)}" target="_blank" rel="noopener noreferrer" draggable="false" aria-label="Ouvrir ${esc(site)}">${ICON.link}${short ? '' : `<span>${esc(site)}</span>`}</a>`;
-}
-
 export function row(o, { sub = '', aside = o.time } = {}) {
   const [right, left] = swipes(o), plainRow = app.state.hide.details;
   return `<li class="row${o.done || o.skipped ? ' done' : ''}" data-k="t-${esc(o.id)}" data-id="${esc(o.id)}" data-right="${right}" data-left="${left}">
@@ -28,7 +20,7 @@ export function row(o, { sub = '', aside = o.time } = {}) {
     <button type="button" class="row-body" data-act="edit" data-kind="${o.kind}" data-id="${esc(o.id)}">
       <span class="row-text"><b>${o.urgent ? '<i class="bang" aria-label="Urgent">!</i>' : ''}<span class="t">${esc(o.title)}</span>${o.note && o.kind === 'task' && !plainRow ? `<span class="has-note" aria-label="Avec description">${ICON.note}</span>` : ''}${o.checks?.length && !plainRow ? `<span class="has-note">${ICON.steps}<small>${o.checks.filter(c => c.done).length}/${o.checks.length}</small></span>` : ''}</b>${sub && !plainRow ? `<small>${sub}</small>` : ''}</span>
       ${aside ? `<time>${aside}</time>` : ''}
-    </button>${rowLink(o, !!aside)}</div></li>`;
+    </button></div></li>`;
 }
 
 export function eventRow(e, day, over = false) {
