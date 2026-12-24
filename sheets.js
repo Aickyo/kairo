@@ -321,9 +321,9 @@ function openWater() {
 
 /* ---------- Santé ---------- */
 
-const openWalks = () => openSteps(true);
-function openSteps(walk = false) {
-  const { state, today } = app, values = walk ? state.walks : state.steps, show = walk ? S.decimal : S.count;
+const walkSheet = () => S.current() === 'walks';
+function openSteps() {
+  const { state, today } = app, walk = walkSheet(), values = walk ? state.walks : state.steps, show = walk ? S.decimal : S.count;
   const days = Array.from({ length: 7 }, (_, i) => L.addDays(today, i - 6)), known = days.filter(d => values[d] !== undefined);
   // La journée en cours fausserait la moyenne.
   const past = known.filter(d => d !== today), sum = past.reduce((n, d) => n + values[d], 0) / past.length, mean = past.length ? (walk ? sum : Math.round(sum)) : null;
@@ -332,7 +332,7 @@ function openSteps(walk = false) {
     <div class="lead">${mean === null ? '<p>Tes jours apparaîtront après ton premier relevé.</p>' : `<strong class="huge">${show(mean)}</strong><p>${walk ? 'km' : 'pas'} par jour en moyenne, sans compter aujourd'hui</p>`}</div>
     <div class="step-bars${walk ? ' walk' : ''}" role="img" aria-label="${days.map(d => `${L.dayLabel(d, today)} : ${values[d] === undefined ? 'pas de relevé' : `${show(values[d])} ${walk ? 'km' : 'pas'}`}`).join(', ')}" style="--goal:${state.stepGoal / top * 100}%">
       ${days.map(d => { const n = values[d]; return `<div class="${!walk && n >= state.stepGoal ? 'won' : ''}${d === today ? ' now' : ''}"><small>${n === undefined ? '–' : show(n)}</small><p><i style="height:${(n ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)].slice(0, 3)}</span></div>`; }).join('')}</div>
-    <div class="set-box">${walk ? '' : stepper('stepGoal', 'Objectif par jour', S.count(state.stepGoal), 500)}<button type="button" class="set-row" data-act="steps-guide"><span>Raccourci de l'iPhone</span>${ICON.next}</button></div></div>`, () => openSteps(walk));
+    <div class="set-box">${walk ? '' : stepper('stepGoal', 'Objectif par jour', S.count(state.stepGoal), 500)}<button type="button" class="set-row" data-act="steps-guide"><span>Raccourci de l'iPhone</span>${ICON.next}</button></div></div>`, openSteps);
 }
 function openWeight() {
   const { state, today } = app, last = L.lastWeight(state, today), change = L.weightChange(state, today);
@@ -355,6 +355,7 @@ function saveWeight(text) {
   const kg = L.readDecimal(text, 20, 400, 1), before = snapshot();
   if (kg === null || !/^\s*\d{2,3}(?:[.,]\d+)?\s*$/.test(text)) return problem('Écris ton poids en kilos, par exemple 70,5.', '#weight [name=kg]');
   app.state.weights[app.today] = kg;
+  S.choose('weights');
   sheet.close();
   commit();
   toast(`${S.kilos(kg)} kg notés`, undoTo(before));
@@ -541,7 +542,7 @@ export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
   display: openDisplay, calendars: openCalendars,
-  'steps-week': () => openSteps(), 'walks-week': openWalks, weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
+  'health-more': () => ({ weights: openWeight, water: openWater }[S.current()] ?? openSteps)(), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
   'steps-guide': openStepsGuide, 'steps-paste': pasteSteps,
   water: openWater, weather: openWeather, trains: openTrains, 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
