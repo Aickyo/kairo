@@ -50,7 +50,37 @@ export function arrive(from = 0) {
   const host = view.firstElementChild;
   if (calm.matches || !host) return;
   if (from) host.animate([{ transform: `translateX(${from}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: EASE });
-  else [...host.children].slice(0, 9).forEach((el, i) => el.animate([{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, delay: i * 45, easing: EASE, fill: 'backwards' }));
+  else [...host.children].slice(0, 9).forEach((el, i) => el.animate([{ transform: 'translateY(16px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, delay: i * 28, easing: EASE, fill: 'backwards' }));
+}
+
+/* ---------- D'une page à l'autre : la nouvelle glisse par-dessus, l'ancienne recule ---------- */
+
+const BACK = 26; // recul de la page du dessous, en % de la largeur
+export const behind = part => ({ transform: `translateX(${-BACK * (1 - part)}%)`, opacity: .35 + .65 * part });
+
+// Pose une page hors du rendu, figée à l'écran, sous ou sur la page affichée.
+export function layer(page, { left, top, width }, over) {
+  for (const n of [page, ...page.querySelectorAll('[id], [data-k], [data-act], [data-fill]')]) for (const a of ['id', 'data-k', 'data-act', 'data-fill']) n.removeAttribute(a);
+  const box = document.createElement('div');
+  box.className = `layer sliding${over ? ' over' : ''}`;
+  box.inert = true;
+  Object.assign(box.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` });
+  box.append(page);
+  view.append(box);
+  return box;
+}
+
+export function slide(old, rect, from) {
+  const host = view.firstElementChild, w = innerWidth, dx = parseFloat(old.style.transform.slice(11)) || 0, time = { duration: dx ? 240 : 340, easing: EASE, fill: 'forwards' };
+  old.style.transform = '';
+  old.classList.remove('sliding');
+  const box = layer(old, { left: rect.left - dx, top: rect.top, width: rect.width }, from < 0);
+  host.classList.add('sliding');
+  host.classList.toggle('over', from > 0);
+  const moves = from > 0
+    ? [host.animate([{ transform: `translateX(${w}px)` }, { transform: 'none' }], time), box.animate([behind(1), behind(0)], time)]
+    : [host.animate([behind(dx / w), behind(1)], time), box.animate([{ transform: `translateX(${dx}px)` }, { transform: `translateX(${w}px)` }], time)];
+  setTimeout(() => { box.remove(); host.classList.remove('sliding', 'over'); moves[0].cancel(); }, time.duration);
 }
 
 export const pop = el => { if (el && !calm.matches) el.animate([{ transform: 'scale(.6)' }, { transform: 'scale(1.22)' }, { transform: 'none' }], { duration: 340, easing: 'ease-out' }); };

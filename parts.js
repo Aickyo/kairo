@@ -34,3 +34,5 @@ export const head = (kicker, title, action = '') => `<header class="head"><div>$
 export const round = (act, label, icon, data = '') => `<button type="button" class="round" data-act="${act}" aria-label="${label}"${data}>${ICON[icon]}</button>`;
 export const fold = (keep, label, count, html) => `<details data-keep="${keep}"><summary>${label} <span>${count}</span></summary><ul>${html}</ul></details>`;
 export const toggle = (label, on, data) => `<button type="button" class="switch" role="switch" aria-checked="${on}" ${data}><span>${label}</span><i></i></button>`;
+// Barre du haut d'une page intérieure : retour à gauche, titre au défilement, options à droite.
+export const barTop = (back, title, action = '') => `<div class="bar-top"><button type="button" class="back" ${back.data} aria-label="Retour : ${back.label}">${ICON.prev}<span>${back.label}</span></button><b class="bar-title" aria-hidden="true">${title}</b>${action || '<i></i>'}</div>`;

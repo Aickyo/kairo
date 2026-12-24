@@ -3,7 +3,7 @@ import * as L from './logic.js';
 import { app, esc, plural, ICON } from './store.js';
 import * as agenda from './agenda.js';
 import { monthWeeks } from './ics.js';
-import { head, round } from './parts.js';
+import { head, round, barTop } from './parts.js';
 
 /* ---------- Calendrier : uniquement les agendas externes ---------- */
 
@@ -52,7 +52,7 @@ export function viewRoutines() {
   const total = stats.reduce((n, s) => n + s.total, 0), done = stats.reduce((n, s) => n + s.done, 0);
   const active = state.routines.filter(r => !r.end);
 
-  return `<div class="narrow"><div class="bar-top"><button type="button" class="round" data-act="tab" data-tab="settings" aria-label="Retour aux réglages">${ICON.prev}</button>${round('add', 'Nouvelle routine', 'plus')}</div>
+  return `<div class="narrow">${barTop({ data: 'data-act="tab" data-tab="settings"', label: 'Réglages' }, 'Routines', round('add', 'Nouvelle routine', 'plus'))}
     ${head(active.length ? plural(active.length, 'routine') : 'Aucune routine', 'Routines')}
     <div class="stack">
       ${total ? `<section class="card"><div class="week"><div><p>7 derniers jours</p><strong>${Math.round(done / total * 100)}<span>%</span></strong><small>${done} sur ${total} cochés</small></div>

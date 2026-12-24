@@ -9,7 +9,7 @@ export const plural = (n, word) => `${n} ${word}${n > 1 ? 's' : ''}`;
 const today = L.dayKey(new Date());
 export const app = {
   state: load(), today,
-  tab: 'today', list: null, // liste ouverte dans Tâches
+  tab: 'today', list: null, trail: [], // liste ouverte dans Tâches, et celles d'où l'on vient
   month: today.slice(0, 7),
   render() {}, onSave() {},
 };

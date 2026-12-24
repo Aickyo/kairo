@@ -2,7 +2,7 @@
 import * as L from './logic.js';
 import { app, $, commit, toast, snapshot, undoTo } from './store.js';
 import { editing } from './tasks.js';
-import { calm, EASE, spot } from './motion.js';
+import { calm, EASE, spot, behind } from './motion.js';
 
 const view = $('#view');
 const NEAR = 76, EDGE = 30, HOLD = 380;
@@ -19,7 +19,7 @@ view.addEventListener('pointerdown', e => {
   swallow = false;
   if (g || !e.isPrimary || e.button || editing() || e.target.closest('input, textarea, select')) return;
   const line = e.target.closest('[data-right]'), item = e.target.closest('[data-sort] > [data-id]'), grid = e.target.closest('.cal-grid');
-  const back = e.clientX < EDGE && view.querySelector('.bar-top > .round:first-child');
+  const back = e.clientX < EDGE && view.querySelector('.bar-top > .back');
   if (!line && !item && !grid && !back) return;
   g = { kind: back ? 'back' : line ? 'line' : grid ? 'month' : '', el: back || line || grid, item, x: e.clientX, y: e.clientY, at: e.timeStamp, dx: 0, on: false };
   if (item) g.timer = setTimeout(lift, HOLD);
@@ -37,11 +37,16 @@ addEventListener('pointermove', e => {
     clearTimeout(g.timer);
     g.on = true;
     if (g.kind === 'line') openLine();
+    if (g.kind === 'back') { g.under = does.under(g.el); view.firstElementChild.classList.add('sliding', 'over'); }
   }
   g.dx = dx;
   if (g.kind === 'line') slideLine();
   else if (g.kind === 'month') g.el.style.transform = `translateX(${dx}px)`;
-  else view.firstElementChild.style.transform = `translateX(${Math.max(0, dx)}px)`;
+  else {
+    g.dx = Math.max(0, dx);
+    view.firstElementChild.style.transform = `translateX(${g.dx}px)`;
+    Object.assign(g.under.style, behind(Math.min(1, g.dx / innerWidth)));
+  }
 });
 
 const drop = () => { clearTimeout(g?.timer); g = null; };
@@ -56,9 +61,12 @@ function release(e) {
   if (now.kind === 'line') return closeLine(now, ok);
   const go = ok && (now.kind === 'back' ? now.dx : Math.abs(now.dx)) > (fast ? 40 : 90);
   const moved = now.kind === 'month' ? now.el : view.firstElementChild;
+  // Le retour reprend la page là où le doigt l'a laissée.
+  if (go && now.kind === 'back') { now.under.remove(); return does.back(now.el); }
   moved.style.transform = '';
+  if (now.kind === 'back') setTimeout(() => { now.under.remove(); moved.classList.remove('sliding', 'over'); }, calm.matches ? 0 : 220);
   if (!go) return calm.matches || moved.animate([{ transform: `translateX(${now.dx}px)` }, { transform: 'none' }], { duration: 220, easing: EASE });
-  if (now.kind === 'month') does.month(now.dx < 0 ? 1 : -1); else does.back(now.el);
+  does.month(now.dx < 0 ? 1 : -1);
 }
 addEventListener('pointerup', release);
 addEventListener('pointercancel', release);

@@ -207,7 +207,7 @@ function savePlace(data) {
   const values = isArea ? { title } : { title, area: String(data.get('area')) };
   const found = pool.find(x => x.id === place.id);
   if (found) Object.assign(found, values);
-  else { const id = L.uid(); pool.push({ id, ...values }); app.list = id; }
+  else { const id = L.uid(); pool.push({ id, ...values }); app.trail.push(app.list); app.list = id; }
   sheet.close();
   commit();
 }

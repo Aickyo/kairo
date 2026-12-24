@@ -1,7 +1,7 @@
 // L'onglet Tâches, dans l'esprit de Things : recherche, listes, projets à sections, et une carte qui s'ouvre sur place.
 import * as L from './logic.js';
 import { app, $, esc, save, commit, toast, snapshot, undoTo, ICON, LISTS, NO_LIST } from './store.js';
-import { row, head, round, fold } from './parts.js';
+import { row, head, round, fold, barTop } from './parts.js';
 
 /* ---------- Lignes ---------- */
 
@@ -14,18 +14,23 @@ function taskRow(t, { date = true, place = true } = {}) {
 const count = n => (app.state.hide.counts ? '' : `<span class="n">${n || ''}</span>`);
 const openIn = id => L.tasksIn(app.state, id, app.today).length;
 
+// Chaque domaine a sa couleur, que reprennent ses projets, leurs ronds et leurs sections.
+const TINTS = ['#5cc8f2', '#ffb347', '#f2789f', '#b39bff', '#6fcf97', '#f2cf66'];
+const tint = id => { const i = app.state.areas.findIndex(a => a.id === id); return `--a:${i < 0 ? '#6ea8ff' : TINTS[i % TINTS.length]}`; };
+
 function ring(p, big = false) {
   const s = L.projectStatus(app.state, p);
   return `<button type="button" class="ring${s.complete ? ' full' : ''}${big ? ' big' : ''}" data-act="ring" data-id="${esc(p.id)}" role="checkbox" aria-checked="${s.complete}" aria-label="Projet ${esc(p.title)}, ${s.part} % terminé"><i data-fill="${esc(p.id)}" style="--p:${s.complete ? 100 : s.part}%">${ICON.check}</i></button>`;
 }
 function projectRow(p) {
   const s = L.projectStatus(app.state, p);
-  return `<li class="project${s.complete ? ' complete' : ''}" data-k="p-${esc(p.id)}" data-id="${esc(p.id)}">${ring(p)}<button type="button" class="place" data-act="open" data-list="${esc(p.id)}"><b>${esc(p.title)}</b>${count(s.open)}</button></li>`;
+  return `<li class="project${s.complete ? ' complete' : ''}" style="${tint(p.area)}" data-k="p-${esc(p.id)}" data-id="${esc(p.id)}">${ring(p)}<button type="button" class="place" data-act="open" data-list="${esc(p.id)}"><b>${esc(p.title)}</b>${count(s.open)}</button></li>`;
 }
 const visible = projects => projects.filter(p => !app.state.hide['done-projects'] || !L.projectStatus(app.state, p).complete);
 
 export function viewTasks() {
-  return `<div class="narrow tasks">${app.list ? viewList() : viewPlaces()}</div>`;
+  const p = app.state.projects.find(x => x.id === app.list);
+  return `<div class="narrow tasks" style="${tint(p ? p.area : app.list)}">${app.list ? viewList() : viewPlaces()}</div>`;
 }
 
 /* ---------- Racine : recherche, quatre cartes, domaines ---------- */
@@ -39,22 +44,25 @@ function viewPlaces() {
     <div id="places">${placesBody()}</div>`;
 }
 
+const deckIcon = id => (id === 'today' ? `<i class="deck-date">${Number(app.today.slice(8))}</i>` : { all: ICON.inbox, urgent: ICON.alarm, done: ICON.check }[id] ?? ICON[id]);
+
 function placesBody() {
   if (query.trim()) return results(query.trim());
-  const { state, today } = app, { hide, closed } = state;
-  const deck = (id, icon) => (hide[`list:${id}`] ? '' : `<button type="button" class="deck deck-${id}" data-act="open" data-list="${id}"><span>${icon}${id === 'done' || hide.counts ? '' : `<strong>${openIn(id)}</strong>`}</span><b>${LISTS[id]}</b></button>`);
-  const decks = deck('all', ICON.inbox) + deck('today', `<i class="deck-date">${Number(today.slice(8))}</i>`) + deck('urgent', ICON.alarm) + deck('done', ICON.check);
+  const { state } = app, { hide, closed } = state;
+  const deck = id => (hide[`list:${id}`] ? '' : `<button type="button" class="deck deck-${id}" data-act="open" data-list="${id}"><span>${deckIcon(id)}${id === 'done' || hide.counts ? '' : `<strong>${openIn(id)}</strong>`}</span><b>${LISTS[id]}</b></button>`);
+  const decks = ['all', 'today', 'urgent', 'done'].map(deck).join('');
   const area = a => {
     if (hide[`area:${a.id}`]) return '';
     const projects = visible(state.projects.filter(p => p.area === a.id)), open = !!closed[`open:${a.id}`];
-    return `<li class="area"><div class="area-head" data-k="a-${esc(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><b>${esc(a.title)}</b>${count(projects.reduce((n, p) => n + openIn(p.id), openIn(a.id)))}</button>
+    const total = projects.reduce((n, p) => n + openIn(p.id), openIn(a.id));
+    return `<li class="area" style="${tint(a.id)}"><div class="area-head" data-k="a-${esc(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><i class="mark"></i><b>${esc(a.title)}</b>${open && projects.length ? '' : count(total)}</button>
       ${projects.length ? `<button type="button" class="chevron" data-act="fold" data-key="open:${esc(a.id)}" aria-expanded="${open}" aria-label="${open ? 'Replier' : 'Déplier'} ${esc(a.title)}">${ICON.down}</button>` : '<span class="chevron"></span>'}</div>
       ${open || !projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(a.id)}">${projects.map(projectRow).join('')}</ul>` : ''}</li>`;
   };
   const loose = visible(state.projects.filter(p => !p.area));
   return `${decks ? `<div class="decks">${decks}</div>` : ''}
-    <ul class="areas">${state.areas.map(area).join('')}${loose.length ? `<li class="area"><ul class="projects" data-sort="project" data-area="">${loose.map(projectRow).join('')}</ul></li>` : ''}</ul>
-    <button type="button" class="link new-list" data-act="new-list" data-k="new-list">${ICON.plus}Nouvelle liste</button>`;
+    <div class="strip-head" data-k="new-list"><h2>Mes listes</h2><button type="button" class="link" data-act="new-list">${ICON.plus}Nouvelle</button></div>
+    <ul class="areas">${state.areas.map(area).join('')}${loose.length ? `<li class="area"><ul class="projects" data-sort="project" data-area="">${loose.map(projectRow).join('')}</ul></li>` : ''}</ul>`;
 }
 
 const plain = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -63,16 +71,24 @@ function results(text) {
   const areas = state.areas.filter(a => has(a.title)), projects = state.projects.filter(p => has(p.title));
   const tasks = state.tasks.filter(t => has(t.title) || has(t.note) || t.checks?.some(c => has(c.title))).sort((a, b) => !!a.doneOn - !!b.doneOn).slice(0, 60);
   if (!areas.length && !projects.length && !tasks.length) return `<p class="hollow">Aucun résultat pour « ${esc(text)} ».</p>`;
-  return `<ul class="projects">${areas.map(a => `<li class="area-head"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><b>${esc(a.title)}</b></button></li>`).join('')}${projects.map(projectRow).join('')}</ul>
+  return `<ul class="projects">${areas.map(a => `<li class="area-head" style="${tint(a.id)}"><button type="button" class="place title" data-act="open" data-list="${esc(a.id)}"><i class="mark"></i><b>${esc(a.title)}</b></button></li>`).join('')}${projects.map(projectRow).join('')}</ul>
     <ul class="list">${tasks.map(t => taskRow(t)).join('')}</ul>`;
 }
 
 /* ---------- Une liste, un domaine ou un projet ---------- */
 
+// La page précédente : celle d'où l'on vient, sinon le domaine du projet, sinon la racine (null).
+export function backTarget() {
+  const { state, list, trail } = app, from = trail.at(-1), all = [...state.areas, ...state.projects];
+  if (from === null) return null;
+  if (from && from !== list && (LISTS[from] || all.some(x => x.id === from))) return from;
+  return state.projects.find(p => p.id === list)?.area || null;
+}
+
 function viewList() {
   const { state, today, list: id } = app;
   const smart = LISTS[id], project = state.projects.find(p => p.id === id), area = state.areas.find(a => a.id === id);
-  const home = project ?? area, parent = project?.area ? state.areas.find(a => a.id === project.area) : null;
+  const home = project ?? area, back = backTarget(), from = LISTS[back] ?? [...state.areas, ...state.projects].find(x => x.id === back)?.title ?? 'Tâches';
   const tasks = L.tasksIn(state, id, today);
   const projects = area ? visible(state.projects.filter(p => p.area === id)) : [];
   const closed = home ? state.tasks.filter(t => t.home === id && t.doneOn).sort((a, b) => b.doneOn.localeCompare(a.doneOn)).slice(0, 100) : [];
@@ -88,7 +104,7 @@ function viewList() {
     const days = [...new Set(tasks.slice(0, 200).map(t => t.doneOn))];
     body = days.map(d => `<h3>${esc(L.dayLabel(d, today))}</h3><ul class="list">${tasks.filter(t => t.doneOn === d).map(t => taskRow(t, { date: false })).join('')}</ul>`).join('');
   } else if (id === 'all') {
-    const link = (p, tag) => `<${tag} data-k="g-${esc(p.id)}"><button type="button" data-act="open" data-list="${esc(p.id)}">${esc(p.title)}${ICON.next}</button></${tag}>`;
+    const link = (p, tag) => `<${tag} style="${tint(tag === 'h2' ? p.id : p.area)}" data-k="g-${esc(p.id)}"><button type="button" data-act="open" data-list="${esc(p.id)}">${tag === 'h2' ? '<i class="mark"></i>' : ''}<span>${esc(p.title)}</span>${ICON.next}</button></${tag}>`;
     const own = p => tasks.filter(t => t.home === p.id);
     const part = p => (own(p).length ? link(p, 'h3') + ul(own(p), { place: false }, { home: p.id, fresh: false }) : '');
     body = ul(tasks.filter(t => !t.home), { place: false }, { home: '' }) + state.areas.map(a => {
@@ -102,16 +118,16 @@ function viewList() {
         ${ul(tasks.filter(t => t.section === s.id), { place: false }, { section: s.id, home: id })}</div>`).join('');
   } else body = ul(tasks, { place: !!smart, date: id !== 'today' || tasks.some(t => t.date < today) }, area ? { home: id } : {});
 
-  const icon = smart ? `<span class="s-icon s-${id}">${ICON[id]}</span>` : area ? '' : ring(project, true);
+  const icon = smart ? `<span class="tile-icon deck-${id}">${deckIcon(id)}</span>` : area ? '<i class="mark"></i>' : ring(project, true), name = esc(smart ?? home.title);
+  const heading = (label, act, data, text) => `<div class="strip-head" data-k="h-${act || label}"><h2>${label}</h2>${act ? `<button type="button" class="link" data-act="${act}"${data}>${ICON.plus}${text}</button>` : ''}</div>`;
   const empty = !tasks.length && !edit && !projects.length && !project?.sections?.length;
   const hollow = id === 'done' ? 'Rien de terminé pour le moment.' : 'Touche + pour ajouter une tâche.';
-  return `<div class="bar-top"><button type="button" class="round" data-act="${parent ? 'open' : 'close-list'}"${parent ? ` data-list="${esc(parent.id)}"` : ''} aria-label="Retour à ${esc(parent?.title ?? 'Tâches')}">${ICON.prev}</button>
-      ${smart ? '' : round('edit-place', area ? 'Options du domaine' : 'Options du projet', 'more')}</div>
-    <h1 class="list-title">${icon}<span>${esc(smart ?? home.title)}</span></h1>
+  return `${barTop({ data: 'data-act="back"', label: esc(from) }, name, smart ? '' : round('edit-place', area ? 'Options du domaine' : 'Options du projet', 'more'))}
+    <h1 class="list-title">${icon}<span>${name}</span></h1>
     ${home ? `<textarea id="place-note-${esc(id)}" class="place-note" data-place-note="${esc(id)}" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(home.note)}</textarea>` : ''}
-    ${projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(id)}">${projects.map(projectRow).join('')}</ul>` : ''}
-    ${body}${empty ? `<p class="hollow">${hollow}</p>` : ''}
-    ${area ? `<button type="button" class="link new-list" data-act="new-project" data-area="${esc(id)}" data-k="new-list">${ICON.plus}Nouveau projet</button>` : project ? `<button type="button" class="link new-list" data-act="new-section" data-k="new-list">${ICON.plus}Nouvelle section</button>` : ''}
+    ${area ? heading('Projets', 'new-project', ` data-area="${esc(id)}"`, 'Nouveau') : ''}${projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(id)}">${projects.map(projectRow).join('')}</ul>` : ''}
+    ${area && (tasks.length || edit) ? heading('Tâches') : ''}${body}${empty ? `<p class="hollow">${hollow}</p>` : ''}
+    ${project ? `<button type="button" class="link new-list" data-act="new-section" data-k="new-list">${ICON.plus}Nouvelle section</button>` : ''}
     ${closed.length ? fold('terminees', 'Terminées', closed.length, closed.map(t => taskRow(t, { place: false })).join('')) : ''}`;
 }
 

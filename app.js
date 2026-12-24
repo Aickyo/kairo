@@ -3,14 +3,14 @@ import * as L from './logic.js';
 import * as agenda from './agenda.js';
 import { app, $, commit, save, toast, snapshot, undoTo, ICON } from './store.js';
 import { viewCalendar, viewRoutines, fitCalendar } from './views.js';
-import { viewTasks, startEdit, openCard, focusCard, removeTask, finishEdit, keepEdit, editing, clearSearch, growAll, EDIT_ACTIONS } from './tasks.js';
+import { viewTasks, startEdit, openCard, focusCard, removeTask, finishEdit, keepEdit, editing, clearSearch, growAll, backTarget, EDIT_ACTIONS } from './tasks.js';
 import { viewToday, onPageScroll, goToPage, restorePage } from './home.js';
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys } from './sheets.js';
 import { createHero } from './hero.js';
 import { initGestures, busy } from './gestures.js';
-import { calm, EASE, capture, play, arrive, pop } from './motion.js';
+import { calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
 
 const hero = createHero();
 const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, routines: viewRoutines, settings: viewSettings };
@@ -62,12 +62,34 @@ app.onSave = function updateBadge() {
 };
 
 // Changer d'écran : une liste arrive de la droite, un retour vient de la gauche, un onglet se compose élément par élément.
+// from : 1 pour entrer dans une page, -1 pour en revenir (on retrouve alors sa place), 0 sinon.
+const places = new Map(), place = () => `${app.tab}/${app.list}`;
 function go(change, from = 0) {
+  const old = $('#view').firstElementChild, rect = old.getBoundingClientRect();
+  places.set(place(), scrollY);
   change();
+  if (!app.list) app.trail = [];
   clearSearch();
   app.render();
-  scrollTo(0, 0);
-  arrive(from);
+  scrollTo(0, from < 0 ? places.get(place()) ?? 0 : 0);
+  markScroll();
+  if (from && innerWidth < 900 && !calm.matches) slide(old, rect, from); else arrive(from * 40);
+}
+// Le titre passe dans la barre du haut quand il sort de l'écran.
+const markScroll = () => document.body.classList.toggle('scrolled', scrollY > 58);
+addEventListener('scroll', markScroll, { passive: true });
+
+// La page précédente, posée sous le doigt pendant un retour depuis le bord.
+function under(button) {
+  const { tab, list, trail } = app, host = $('#view').firstElementChild, rect = host.getBoundingClientRect(), page = document.createElement('div');
+  if (button.dataset.act === 'tab') Object.assign(app, { tab: button.dataset.tab, list: null });
+  else Object.assign(app, { list: backTarget(), trail: trail.slice(0, -1) });
+  page.innerHTML = VIEWS[app.tab]();
+  const top = places.get(place()) ?? 0;
+  Object.assign(app, { tab, list, trail });
+  const box = layer(page.firstElementChild, { left: rect.left, top: rect.top + scrollY - top, width: rect.width });
+  growAll();
+  return box;
 }
 
 // Une tâche cochée reste visible un instant, le temps de se raviser, puis s'en va.
@@ -92,15 +114,15 @@ function changeMonth(step) {
 
 const ACTIONS = {
   ...SHEET_ACTIONS, ...EDIT_ACTIONS,
-  tab: el => { const back = !!el.closest('.bar-top'); go(() => { app.tab = el.dataset.tab; app.list = null; }, back ? -40 : 0); if (!back) pop($('#nav [aria-current] svg')); },
+  tab: el => { const inner = !!el.closest('.bar-top'), back = inner || (app.list && el.dataset.tab === app.tab); go(() => { app.tab = el.dataset.tab; app.list = null; }, back ? -1 : 0); if (!inner) pop($('#nav [aria-current] svg')); },
   page: el => goToPage(+el.dataset.step, calm.matches ? 'auto' : 'smooth'),
-  open: el => go(() => { app.tab = 'tasks'; app.list = el.dataset.list; }, el.closest('.bar-top') ? -40 : 40),
-  'close-list': () => go(() => { app.list = null; }, -40),
+  open: el => go(() => { app.trail.push(app.list); app.tab = 'tasks'; app.list = el.dataset.list; }, 1),
+  back: () => go(() => { app.list = backTarget(); app.trail.pop(); }, -1),
   // Dans Tâches, la carte s'ouvre sur place ; depuis la racine, en tête de « Toutes ».
   add: () => {
     if (app.tab !== 'tasks') return addHere();
     if (app.list && app.list !== 'done') return startEdit();
-    go(() => { app.list = 'all'; openCard(); }, 40);
+    go(() => { app.trail.push(null); app.list = 'all'; openCard(); });
     focusCard();
   },
   'cal-toggle': el => {
@@ -156,7 +178,7 @@ const ACTIONS = {
     if (before < goal && app.state.water[app.today] >= goal) toast('Objectif d\'eau atteint');
   },
   undrink: () => { L.undrink(app.state, app.today); commit(); },
-  routines: () => go(() => { app.tab = 'routines'; app.list = null; }),
+  routines: () => go(() => { app.tab = 'routines'; app.list = null; }, 1),
   step: el => { L.setWater(app.state, el.dataset.key, Number(el.dataset.by)); commit(); },
   accept: () => { L.applySuggestion(app.state, L.suggestion(app.state, app.today), app.today); commit(); toast('Horaire décalé'); },
   dismiss: () => { app.state.dismissed[L.suggestion(app.state, app.today).key] = app.today; commit(); },
@@ -194,6 +216,7 @@ initGestures({
     moveTo(id, act === 'today' ? app.today : L.addDays(app.today, 1));
   },
   back: button => ACTIONS[button.dataset.act](button),
+  under,
   month: changeMonth,
 });
 let resizing = 0;
