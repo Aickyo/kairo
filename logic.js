@@ -44,6 +44,7 @@ export const emptyState = () => ({
   steps: {}, stepGoal: 10000, stepsAt: 0, // pas par jour, objectif, moment du dernier relevé
   walks: {}, walkGoal: 0, weights: {}, // kilomètres et kilos, par jour ; walkGoal à 0 : pas d'objectif
   nights: {}, sleepGoal: 480, // { bed, up } rangé au jour du lever ; objectif en minutes
+  backup: { last: '', later: '' }, // jour de la dernière copie, et du dernier « plus tard »
   hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
 });
 
@@ -127,6 +128,7 @@ export function normalize(raw) {
     place: isObject(p) && Number.isFinite(p.lat) && Number.isFinite(p.lon) ? { name: text(p.name, 80), lat: p.lat, lon: p.lon } : null,
     nights: Object.fromEntries(Object.entries(isObject(raw.nights) ? raw.nights : {}).filter(([d, n]) => isDay(d) && isTime(n?.bed) && isTime(n.up) && asleep(n)).map(([d, n]) => [d, { bed: n.bed, up: n.up }])),
     sleepGoal: clamp(raw.sleepGoal, 240, 720, 480),
+    backup: { last: isDay(raw.backup?.last) ? raw.backup.last : '', later: isDay(raw.backup?.later) ? raw.backup.later : '' },
     hide: flags(raw.hide), closed: flags(raw.closed),
   };
 }
@@ -375,6 +377,18 @@ export function removePlace(state, id) {
   state.projects = state.projects.filter(p => p.id !== id);
   for (const p of state.projects) if (p.area === id) p.area = '';
   for (const t of state.tasks) if (t.home === id) { t.home = ''; delete t.section; }
+}
+
+/* ---------- Copie de sauvegarde ---------- */
+
+export const daysSince = (day, today) => Math.round((toDate(today) - toDate(day)) / 86400000);
+// Une fois par mois ; sans aucune copie, dès qu'il y a une semaine de données à perdre. « Plus tard » laisse sept jours.
+export function backupDue(state, today) {
+  const { last, later } = state.backup;
+  if (state.hide['home:backup'] || (later && daysSince(later, today) < 7)) return false;
+  if (last) return daysSince(last, today) >= 30;
+  const first = [...Object.keys(state.done), ...Object.keys(state.water), ...Object.keys(state.steps), ...Object.keys(state.weights), ...Object.keys(state.nights), ...state.tasks.map(t => t.doneOn).filter(Boolean)].sort()[0];
+  return !!first && daysSince(first, today) >= 7;
 }
 
 /* ---------- Bilan de la semaine ---------- */

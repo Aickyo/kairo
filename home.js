@@ -175,12 +175,14 @@ function taskList(list) {
 }
 
 const weekHasData = w => w.total + w.tasksDone > 0 || w.night !== null;
-// Une seule proposition à la fois : le bilan de la semaine (dimanche soir, lundi), puis celui du soir, puis un horaire à décaler.
+// Une seule proposition à la fois : le bilan de la semaine (dimanche soir, lundi), puis celui du soir, puis la copie de sauvegarde, puis un horaire à décaler.
 function notice(now, total) {
   const { state, today } = app, end = L.weekEnd(today);
   const link = (act, label) => `<button type="button" class="notice" data-act="${act}"><b>${label}</b>${ICON.next}</button>`;
   if ((L.weekday(today) ? L.weekday(today) === 1 : now.getHours() >= 18) && state.reviews.week !== end && weekHasData(L.weekReview(state, end))) return `<button type="button" class="notice week-card" data-act="review-week"><span><b>Ta semaine est prête</b><small>Tâches, routines et sommeil</small></span>${ICON.next}</button>`;
   if (now.getHours() >= 18 && state.reviews.day !== today && total) return link('review-day', 'Faire le bilan du soir');
+  if (L.backupDue(state, today)) return `<div class="notice"><span><b>Sauvegarder Kairo</b><small>${state.backup.last ? `Dernière copie il y a ${L.daysSince(state.backup.last, today)} jours` : 'Aucune copie pour l\'instant'}</small></span><button type="button" class="round" data-act="backup-later" aria-label="Plus tard">${ICON.close}</button>
+    <button type="button" class="quiet white" data-act="backup">Enregistrer</button></div>`;
   const s = L.suggestion(state, today);
   return s ? `<div class="notice"><b>Décaler « ${esc(s.title)} » à ${s.to} ?</b><button type="button" class="round" data-act="dismiss" aria-label="Non merci">${ICON.close}</button>
     <button type="button" class="round white" data-act="accept" aria-label="Décaler de ${s.from} à ${s.to}">${ICON.check}</button></div>` : '';

@@ -42,5 +42,5 @@ export function viewSettings() {
     ${group('Tâches', link('display', "Choisir ce qui s'affiche"))}
     ${group('Rappels', link('ics', 'Ajouter mes rappels au Calendrier') + (notif === 'default' ? link('notify', 'Activer la pastille et les notifications') : ''),
       `Le téléphone sonne ainsi même quand Kairo est fermé. Refais-le quand tu changes un horaire, en supprimant l'ancien événement. ${notifHint}`)}
-    ${group('Données', link('backup', 'Enregistrer une copie') + link('restore', 'Restaurer une copie') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tes routines et tes tâches restent sur cet appareil. Garde une copie de temps en temps.')}</div>`;
+    ${group('Données', link('backup', 'Enregistrer une copie', state.backup.last ? L.toDate(state.backup.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Jamais') + link('restore', 'Restaurer une copie') + show('home:backup', 'Me le rappeler chaque mois') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tout reste sur cet appareil. Sur iPhone, choisis « Enregistrer dans Fichiers », puis iCloud Drive.')}</div>`;
 }

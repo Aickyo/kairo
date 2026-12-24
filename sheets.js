@@ -567,15 +567,25 @@ async function saveAgenda(key) {
 }
 
 // Sur téléphone, la feuille de partage ; ailleurs, un téléchargement.
+// Renvoie false si l'on referme le partage sans rien choisir.
 async function deliver(name, type, text) {
   const file = new File([text], name, { type });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; }
-    catch (e) { if (e.name === 'AbortError') return; }
+    try { await navigator.share({ files: [file] }); return true; }
+    catch (e) { if (e.name === 'AbortError') return false; }
   }
   const url = URL.createObjectURL(file);
   Object.assign(document.createElement('a'), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+// La copie porte sa propre date ; l'app ne la retient que si elle a bien été enregistrée.
+async function backup() {
+  const done = { last: app.today, later: '' };
+  if (!await deliver(`kairo-${app.today}.json`, 'application/json', JSON.stringify({ ...app.state, backup: done }, null, 1))) return;
+  app.state.backup = done;
+  commit();
+  toast('Copie faite. Prochain rappel dans un mois.');
 }
 function exportICS(id) {
   const { count, text } = L.toICS(app.state, app.today, id);
@@ -683,7 +693,8 @@ export const SHEET_ACTIONS = {
   ics: () => exportICS(),
   'ics-one': () => exportICS(draft.id),
   notify: async () => { await Notification.requestPermission(); app.onSave(); app.render(); },
-  backup: () => deliver(`kairo-${app.today}.json`, 'application/json', JSON.stringify(app.state, null, 1)),
+  backup,
+  'backup-later': () => { app.state.backup.later = app.today; commit(); toast('On en reparle dans une semaine'); },
   restore: () => $('#restore').click(),
 };
 

@@ -73,8 +73,10 @@ time, .score, .week strong, .days { font-variant-numeric: tabular-nums; }
 .spectrum { width: fit-content; font-size: 14px; font-weight: 560; background: var(--spectrum); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .notice { width: 100%; min-height: 56px; margin-top: 10px; padding: 6px 8px 6px 18px; display: flex; align-items: center; gap: 8px; border-radius: 20px; background: var(--card); text-align: left; }
 .week-card { min-height: 72px; background: linear-gradient(100deg, #3b2f63, #1f2b4a); }
-.week-card span { flex: 1; display: grid; gap: 2px; }
-.week-card small { color: #c9c6dc; font-size: 14px; }
+.notice .quiet { flex: none; }
+.notice > span { flex: 1; display: grid; gap: 2px; }
+.notice small { color: var(--soft); font-size: 14px; }
+.week-card small { color: #c9c6dc; }
 #weekly .stage { height: 270px; margin: -8px 0 0; background: radial-gradient(50% 50% at 50% 47%, #34304f 0, #1d1b2d 50%, #0000 100%); }
 #weekly .facts { margin: 0; text-align: center; }
 #weekly .facts dd { font-size: 26px; }
@@ -581,7 +583,7 @@ dialog .set-box .round { background: #2a2a2f; }
 .bubble svg { width: 16px; height: 16px; }
 .bubble b { display: block; font-size: 20px; line-height: 1.25; font-weight: 640; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .bubble { margin-top: var(--drop, 0px); }
-.bubble.at-nights { left: 0; top: 3%; } .bubble.at-steps { left: 0; top: 30%; } .bubble.at-water { left: 0; top: 57%; } .bubble.at-weights { right: 0; top: 13%; } .bubble.at-walks { right: 0; top: 47%; }
+.bubble.at-steps { left: 0; top: 18%; } .bubble.at-water { left: 0; top: 50%; } .bubble.at-weights { right: 0; top: 3%; } .bubble.at-walks { right: 0; top: 30%; } .bubble.at-nights { right: 0; top: 57%; }
 .bubble { overflow: hidden; } .bubble.full { border-color: var(--c); }
 .bubble i { position: absolute; inset: auto 0 0; height: var(--p); background: linear-gradient(0deg, color-mix(in srgb, var(--c) 58%, #0a1230), color-mix(in srgb, var(--c) 42%, #0a1230)); }
 .bubble small, .bubble b { position: relative; }
