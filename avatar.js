@@ -1,4 +1,4 @@
-// Le bonhomme en 3D de l'onglet Pas. Chargé seulement à l'ouverture de l'onglet ; arrêté dès qu'on en sort.
+// Le bonhomme en 3D de l'onglet Santé. Chargé seulement à l'ouverture de l'onglet ; arrêté dès qu'on en sort.
 import * as THREE from './3d/three.module.min.js';
 import { GLTFLoader } from './3d/GLTFLoader.js';
 

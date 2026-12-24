@@ -9,25 +9,25 @@ import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
-import { viewSteps, placeAvatar, retryAvatar, runShortcut } from './steps.js';
+import { viewHealth, placeAvatar, retryAvatar, runShortcut, choose } from './health.js';
 import { createHero } from './hero.js';
 import { initGestures, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
 import { calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
 
 const hero = createHero(), busy = () => gesturing() || adding();
-const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, steps: viewSteps, routines: viewRoutines, settings: viewSettings };
-const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['steps', 'Pas'], ['settings', 'Réglages']];
+const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, health: viewHealth, routines: viewRoutines, settings: viewSettings };
+const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['health', 'Santé'], ['settings', 'Réglages']];
 let shown = ''; // écran affiché
 
 app.render = function render() {
-  const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id === 'steps' ? 'footsteps' : id]}<span>${label}</span></button>`;
+  const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
   $('#nav').innerHTML = `<b class="logo">Kairo</b>${TABS.map(link).join('')}`;
   $('#fab').hidden = app.tab !== 'tasks' || app.list === 'done' || editing();
 
   // On garde le focus clavier et les sections dépliées d'un rendu à l'autre.
   const focus = document.activeElement?.closest?.('#view [data-act]');
-  const same = focus && `#view [data-act="${focus.dataset.act}"]${['key', 'day', 'step', 'id', 'list', 'by', 'ml'].filter(k => focus.dataset[k]).map(k => `[data-${k}="${CSS.escape(focus.dataset[k])}"]`).join('')}`;
+  const same = focus && `#view [data-act="${focus.dataset.act}"]${['key', 'day', 'step', 'id', 'list', 'by', 'ml', 'm'].filter(k => focus.dataset[k]).map(k => `[data-${k}="${CSS.escape(focus.dataset[k])}"]`).join('')}`;
   const typing = document.activeElement?.matches?.('#view input, #view textarea') ? document.activeElement : null;
   const levels = new Map([...document.querySelectorAll('#view [data-fill]')].map(x => [x.dataset.fill, x.style.getPropertyValue('--p')]));
   const opened = [...document.querySelectorAll('#view details[open]')].map(d => d.dataset.keep);
@@ -125,6 +125,7 @@ const ACTIONS = {
   back: () => go(() => { app.list = backTarget(); app.trail.pop(); }, -1),
   'train-way': () => { setWay(way() === 'paris' ? 'mitry' : 'paris'); app.render(); },
   'train-retry': () => syncTrains(true),
+  'health-pick': el => { choose(el.dataset.m); app.render(); },
   'steps-run': runShortcut,
   'avatar-retry': retryAvatar,
   add: () => (app.tab === 'tasks' ? openMenu() : addHere()),
@@ -300,7 +301,7 @@ $('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) o
 // L'agenda gardé sur l'appareil se lit d'abord : le bandeau en dépend. On n'attend pas plus de 0,3 s.
 const loaded = agenda.start(app.today).catch(() => {});
 await Promise.race([loaded, new Promise(r => setTimeout(r, 300))]);
-try { if (sessionStorage.getItem('kairo:tab') === 'steps') app.tab = 'steps'; sessionStorage.removeItem('kairo:tab'); } catch { /* stockage indisponible */ }
+try { if (sessionStorage.getItem('kairo:tab') === 'health') app.tab = 'health'; sessionStorage.removeItem('kairo:tab'); } catch { /* stockage indisponible */ }
 app.render();
 arrive();
 app.onSave();

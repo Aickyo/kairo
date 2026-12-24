@@ -1,0 +1,113 @@
+// L'onglet Santé : le bonhomme en 3D et, autour de lui, les pas, le poids et la distance.
+// Une app web ne peut pas lire Santé : un raccourci copie le relevé, Kairo le colle. Le poids se note à la main. Tout reste sur l'appareil.
+import * as L from './logic.js';
+import { app, $, commit, toast, ICON } from './store.js';
+import { head } from './parts.js';
+import { calm } from './motion.js';
+
+export const SHORTCUT = 'Mes pas';
+export const count = n => n.toLocaleString('fr-FR');
+export const kilos = n => n.toLocaleString('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+export const decimal = n => n.toLocaleString('fr-FR', { maximumFractionDigits: 1 });
+export const changeLabel = ({ since, by }) => `${by > 0 ? '+' : by < 0 ? '−' : ''}${by ? `${kilos(Math.abs(by))} kg` : 'Stable'} depuis ${since === L.addDays(app.today, -1) ? 'hier' : `le ${L.dayLabel(since, app.today).replace(/^\S+ /, '')}`}`;
+
+const MEASURES = { steps: ['Pas', 'footsteps', '#7df0d0', 7], weights: ['Poids', 'scale', '#ff8fc4', 30], walks: ['Distance', 'pin', '#6ea8ff', 7] };
+let picked = 'steps';
+// La distance n'apparaît qu'une fois lue ; chaque mesure se masque dans les réglages.
+const visible = () => Object.keys(MEASURES).filter(m => !app.state.hide[`health:${m}`] && (m !== 'walks' || Object.keys(app.state.walks).length));
+export const current = () => (visible().includes(picked) ? picked : visible()[0]);
+export const choose = m => { picked = m; };
+const onPhone = /iPhone|iPad/.test(navigator.userAgent);
+let avatar = null, loading = null, failed = false;
+
+const readLine = () => {
+  const { stepsAt } = app.state, d = new Date(stepsAt), day = L.dayKey(d);
+  if (!stepsAt) return 'Tes pas viendront de l\'app Santé';
+  return day === app.today ? `Mis à jour à ${L.nowTime(d)}` : `Dernier relevé : ${L.dayLabel(day, app.today).toLowerCase()}`;
+};
+
+function bubble(m) {
+  const [name, icon, color] = MEASURES[m], { steps, walks } = app.state, kg = L.lastWeight(app.state, app.today)?.kg;
+  const value = { steps: steps[app.today] === undefined ? '–' : count(steps[app.today]), weights: kg === undefined ? 'Ajouter' : `${kilos(kg)} kg`, walks: walks[app.today] === undefined ? '–' : `${decimal(walks[app.today])} km` }[m];
+  // Le flottement reprend où il en était d'un rendu à l'autre.
+  const phase = Math.round(performance.now() + { steps: 0, weights: 4000, walks: 7000 }[m]) % 10000;
+  return `<button type="button" class="bubble at-${m}" data-act="${m === 'weights' && kg === undefined ? 'weight' : 'health-pick'}" data-m="${m}" aria-pressed="${m === current()}" style="--c:${color};animation-delay:-${phase}ms"><small>${ICON[icon]}${name}</small><b>${value}</b></button>`;
+}
+export function spark(m) {
+  const [, , color, length] = MEASURES[m], points = L.curve(app.state[m], app.today, length);
+  if (points.length < 2) return '';
+  const low = Math.min(...points.map(p => p.y)), high = Math.max(...points.map(p => p.y));
+  return `<svg class="spark" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true" style="--c:${color}"><path vector-effect="non-scaling-stroke" d="M${points.map(p => `${(4 + p.x * 292).toFixed(1)} ${high === low ? 22 : (39 - (p.y - low) / (high - low) * 34).toFixed(1)}`).join('L')}"/></svg>`;
+}
+function details(m) {
+  const { steps, stepGoal, stepsAt, walks } = app.state, n = steps[app.today], last = L.lastWeight(app.state, app.today), change = L.weightChange(app.state, app.today);
+  if (m === 'weights') return { value: last ? `${kilos(last.kg)} kg` : '–', text: change ? changeLabel(change) : last ? `Pesée : ${L.dayLabel(last.day, app.today).toLowerCase()}` : 'Note ta première pesée' };
+  if (m === 'walks') return { value: walks[app.today] === undefined ? '–' : `${decimal(walks[app.today])} km`, text: "à pied aujourd'hui" };
+  return { value: n === undefined ? '–' : count(n), text: n >= stepGoal ? 'Objectif atteint' : `sur ${count(stepGoal)} pas` };
+}
+const button = (act, label, white) => `<button type="button" class="quiet${white ? ' white' : ''}" data-act="${act}">${label}</button>`;
+
+export function viewHealth() {
+  const { stepsAt } = app.state, m = current(), d = m && details(m);
+  const note = failed ? `<div class="stage-note"><p>Ton bonhomme n'a pas pu se charger.</p>${button('avatar-retry', 'Réessayer')}</div>` : avatar ? '' : '<div class="stage-note"><p>Ton bonhomme arrive…</p></div>';
+  const actions = m === 'weights' ? button('weight', 'Noter mon poids', true) : stepsAt ? `${onPhone ? button('steps-run', 'Lire') : ''}${button('steps-paste', 'Coller mon relevé', true)}` : button('steps-guide', 'Préparer', true) + button('steps-paste', 'Coller mon relevé');
+  return `<div class="narrow steps-page">${head('', 'Santé')}
+    <div class="stage">${note}${visible().map(bubble).join('')}</div>
+    ${m ? `<button type="button" class="steps-now" data-act="health-more" aria-label="${MEASURES[m][0]} : ${d.value === '–' ? 'pas encore de mesure' : d.value}, ${d.text}. Voir le détail"><b${m === 'steps' ? ' id="steps-count"' : ''}>${d.value}</b><span>${d.text}</span></button>
+    ${spark(m)}<div class="steps-do">${actions}</div>
+    ${m === 'weights' ? '' : `<p class="hint">${readLine()}</p>`}` : '<p class="hint">Choisis tes mesures dans les réglages.</p>'}</div>`;
+}
+
+// Après chaque rendu : le même bonhomme reprend sa place dans la page.
+export function placeAvatar() {
+  const stage = $('#view .stage');
+  if (!stage) return;
+  if (!avatar) return void load();
+  if (!stage.contains(avatar.canvas)) stage.prepend(avatar.canvas);
+  // L'anneau parle des pas : il se vide quand on regarde son poids.
+  avatar.set(current() === 'weights' ? 0 : (app.state.steps[app.today] ?? 0) / app.state.stepGoal);
+  avatar.start();
+}
+async function load() {
+  if (loading || failed) return;
+  loading = import('./avatar.js').then(m => m.createAvatar(calm));
+  try { avatar = await loading; } catch { failed = true; }
+  loading = null;
+  if (app.tab === 'health') app.render();
+}
+// Un module qui a échoué n'est pas retéléchargé par le navigateur : on relance la page, sur cet onglet.
+export function retryAvatar() {
+  try { sessionStorage.setItem('kairo:tab', 'health'); } catch { /* on reviendra sur l'accueil */ }
+  location.reload();
+}
+
+const WHY = {
+  none: 'Je ne trouve pas de pas dans ce que tu as copié. Lance d\'abord le raccourci.',
+  group: 'Plusieurs relevés pour un même jour. Dans le raccourci, choisis « Regrouper par : Jour ».',
+};
+// Renvoie true si des pas ont été lus.
+export function takeSteps(text) {
+  const { days, walks, why } = L.readSteps(text, app.today), before = app.state.steps[app.today] ?? 0;
+  if (why) { toast(WHY[why]); return false; }
+  if (current() === 'weights') choose('steps');
+  L.keepSteps(app.state, { days, walks }, app.today, Date.now());
+  commit();
+  const now = app.state.steps[app.today];
+  if (!Object.keys(days).length) toast('Distance ajoutée');
+  else if (now === undefined) toast('Jours précédents ajoutés. Aucun pas lu pour aujourd\'hui.');
+  else if (before < app.state.stepGoal && now >= app.state.stepGoal) toast('Objectif atteint, bravo !');
+  else toast(`${count(now)} pas aujourd'hui`);
+  climb(before, now ?? 0);
+  return true;
+}
+function climb(from, to) {
+  const start = performance.now();
+  if (calm.matches || from === to) return;
+  requestAnimationFrame(function next(now) {
+    const el = $('#steps-count'), k = Math.min(1, Math.max(0, now - start) / 1100);
+    if (!el || app.state.steps[app.today] !== to) return;
+    el.textContent = count(Math.round(from + (to - from) * (1 - (1 - k) ** 3)));
+    if (k < 1) requestAnimationFrame(next);
+  });
+}
+export const runShortcut = () => { location.href = `shortcuts://run-shortcut?name=${encodeURIComponent(SHORTCUT)}`; };

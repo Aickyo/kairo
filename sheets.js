@@ -4,7 +4,7 @@ import * as agenda from './agenda.js';
 import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } from './store.js';
 import * as W from './weather.js';
 import * as T from './train.js';
-import * as S from './steps.js';
+import * as S from './health.js';
 import { eventRow } from './parts.js';
 import { homeOptions } from './tasks.js';
 import { calm, EASE } from './motion.js';
@@ -319,23 +319,58 @@ function openWater() {
     <div class="set-box">${stepper('waterGoal', 'Objectif par jour', L.liters(state.waterGoal), 250)}${stepper('waterGlass', "Taille d'un verre", `${state.waterGlass} ml`, 50)}</div></div>`, openWater);
 }
 
-/* ---------- Pas ---------- */
+/* ---------- Santé ---------- */
 
+const walkSheet = () => S.current() === 'walks';
 function openSteps() {
-  const { state, today } = app, days = Array.from({ length: 7 }, (_, i) => L.addDays(today, i - 6)), known = days.filter(d => state.steps[d] !== undefined);
+  const { state, today } = app, walk = walkSheet(), values = walk ? state.walks : state.steps, show = walk ? S.decimal : S.count;
+  const days = Array.from({ length: 7 }, (_, i) => L.addDays(today, i - 6)), known = days.filter(d => values[d] !== undefined);
   // La journée en cours fausserait la moyenne.
-  const past = known.filter(d => d !== today), mean = past.length ? Math.round(past.reduce((sum, d) => sum + state.steps[d], 0) / past.length) : null;
-  const top = Math.max(state.stepGoal, ...known.map(d => state.steps[d]));
+  const past = known.filter(d => d !== today), sum = past.reduce((n, d) => n + values[d], 0) / past.length, mean = past.length ? (walk ? sum : Math.round(sum)) : null;
+  const top = Math.max(walk ? .1 : state.stepGoal, ...known.map(d => values[d]));
   openSheet(`<div class="sheet-body">${sheetHead('7 derniers jours')}
-    <div class="lead">${mean === null ? '<p>Tes jours apparaîtront après ton premier relevé.</p>' : `<strong class="huge">${S.count(mean)}</strong><p>pas par jour en moyenne, sans compter aujourd'hui</p>`}</div>
-    <div class="step-bars" role="img" aria-label="${days.map(d => `${L.dayLabel(d, today)} : ${state.steps[d] === undefined ? 'pas de relevé' : `${S.count(state.steps[d])} pas`}`).join(', ')}" style="--goal:${state.stepGoal / top * 100}%">
-      ${days.map(d => { const n = state.steps[d]; return `<div class="${n >= state.stepGoal ? 'won' : ''}${d === today ? ' now' : ''}"><small>${n === undefined ? '–' : S.count(n)}</small><p><i style="height:${(n ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)].slice(0, 3)}</span></div>`; }).join('')}</div>
-    <div class="set-box">${stepper('stepGoal', 'Objectif par jour', S.count(state.stepGoal), 500)}<button type="button" class="set-row" data-act="steps-guide"><span>Raccourci de l'iPhone</span>${ICON.next}</button></div></div>`, openSteps);
+    <div class="lead">${mean === null ? '<p>Tes jours apparaîtront après ton premier relevé.</p>' : `<strong class="huge">${show(mean)}</strong><p>${walk ? 'km' : 'pas'} par jour en moyenne, sans compter aujourd'hui</p>`}</div>
+    <div class="step-bars${walk ? ' walk' : ''}" role="img" aria-label="${days.map(d => `${L.dayLabel(d, today)} : ${values[d] === undefined ? 'pas de relevé' : `${show(values[d])} ${walk ? 'km' : 'pas'}`}`).join(', ')}" style="--goal:${state.stepGoal / top * 100}%">
+      ${days.map(d => { const n = values[d]; return `<div class="${!walk && n >= state.stepGoal ? 'won' : ''}${d === today ? ' now' : ''}"><small>${n === undefined ? '–' : show(n)}</small><p><i style="height:${(n ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)].slice(0, 3)}</span></div>`; }).join('')}</div>
+    <div class="set-box">${walk ? '' : stepper('stepGoal', 'Objectif par jour', S.count(state.stepGoal), 500)}<button type="button" class="set-row" data-act="steps-guide"><span>Raccourci de l'iPhone</span>${ICON.next}</button></div></div>`, openSteps);
+}
+function openWeight() {
+  const { state, today } = app, last = L.lastWeight(state, today), change = L.weightChange(state, today);
+  const recent = Object.keys(state.weights).filter(d => d <= today).sort().reverse().slice(0, 5);
+  openSheet(`<form method="dialog" id="weight">${sheetHead('Mon poids')}
+    <div class="weigh"><button type="button" class="round" data-act="weight-by" data-by="-0.1" aria-label="Retirer 100 grammes">${ICON.minus}</button>
+      <label><input name="kg" inputmode="decimal" autocomplete="off" maxlength="6" placeholder="00,0" aria-label="Poids en kilos" value="${last ? S.kilos(last.kg) : ''}"><span>kg</span></label>
+      <button type="button" class="round" data-act="weight-by" data-by="0.1" aria-label="Ajouter 100 grammes">${ICON.plus}</button></div>
+    <button class="pill full">Enregistrer pour aujourd'hui<i>${ICON.check}</i></button>
+    ${change ? `<div class="field"><span class="label">${S.changeLabel(change)}</span>${S.spark('weights')}</div>` : ''}
+    ${recent.length ? `<div class="set-box">${recent.map(d => `<div class="set-row"><span>${L.dayLabel(d, today)}</span><b>${S.kilos(state.weights[d])} kg</b><button type="button" class="round" data-act="weight-drop" data-day="${d}" aria-label="Retirer la pesée : ${L.dayLabel(d, today).toLowerCase()}">${ICON.trash}</button></div>`).join('')}</div>` : ''}
+    <p class="hint">Ton poids reste sur cet appareil et dans tes copies de sauvegarde.</p></form>`);
+}
+function weightBy(by) {
+  const input = $('#weight [name=kg]'), kg = L.readDecimal(input.value, 20, 400, 1);
+  if (kg === null) return problem('Écris d\'abord ton poids.', '#weight [name=kg]');
+  input.value = S.kilos(Math.min(400, Math.max(20, Number((kg + by).toFixed(1)))));
+}
+function saveWeight(text) {
+  const kg = L.readDecimal(text, 20, 400, 1), before = snapshot();
+  if (kg === null || !/^\s*\d{2,3}(?:[.,]\d+)?\s*$/.test(text)) return problem('Écris ton poids en kilos, par exemple 70,5.', '#weight [name=kg]');
+  app.state.weights[app.today] = kg;
+  S.choose('weights');
+  sheet.close();
+  commit();
+  toast(`${S.kilos(kg)} kg notés`, undoTo(before));
+}
+function dropWeight(day) {
+  const before = snapshot();
+  delete app.state.weights[day];
+  commit();
+  openWeight();
+  toast('Pesée retirée', undoTo(before));
 }
 function openStepsGuide() {
   const step = (title, text) => `<li><b>${title}</b><p>${text}</p></li>`;
   openSheet(`<div class="sheet-body">${sheetHead('Préparer mon raccourci')}
-    <p class="lead">À faire une seule fois, sur ton iPhone. Les noms peuvent changer un peu selon ta version d'iOS.</p>
+    <p class="lead">À faire une seule fois, sur ton iPhone, pour lire tes pas. Les noms peuvent changer un peu selon ta version d'iOS.</p>
     <ol class="steps">
       ${step('Crée le raccourci', `Ouvre l'app Raccourcis, touche +, puis renomme-le exactement « ${S.SHORTCUT} ».`)}
       ${step('Rechercher des échantillons de santé', 'Ajoute cette action. Type : <b>Nombre de pas</b>. Date de début : dans les <b>7 derniers jours</b>. Regrouper par : <b>Jour</b>. Laisse la limite désactivée.')}
@@ -344,8 +379,13 @@ function openStepsGuide() {
       ${step('Copier dans le presse-papiers', 'Place cette action tout en bas, <b>après</b> « Terminer la répétition ». Elle doit copier <b>Résultats de la répétition</b>.')}
       ${step('Essaie', 'Lance le raccourci, autorise l\'accès aux pas, puis reviens dans Kairo.')}
     </ol>
-    <button type="button" class="quiet white wide" data-act="steps-paste">Coller mes pas</button>
-    <p class="hint">Compare une fois avec l'app Santé. Tes pas restent sur cet appareil et dans tes copies de sauvegarde.</p></div>`);
+    <details><summary>Ajouter la distance <span>facultatif</span></summary><ol class="steps">
+      ${step('Une deuxième recherche', 'Sous « Terminer la répétition », ajoute encore <b>Rechercher des échantillons de santé</b>. Type : <b>Distance de marche et de course</b>. Unité : <b>km</b>. Mêmes réglages : 7 derniers jours, regrouper par Jour.')}
+      ${step('Une deuxième répétition', 'Ajoute <b>Répéter avec chacun</b>, avec un <b>Texte</b> à l\'intérieur, comme pour les pas. Ajoute en plus <b>km</b> et un espace tout au début.')}
+      ${step('Réunis les deux', 'Tout en bas, ajoute un <b>Texte</b> avec les deux <b>Résultats de la répétition</b>, un par ligne. « Copier dans le presse-papiers » doit copier ce texte.')}
+    </ol></details>
+    <button type="button" class="quiet white wide" data-act="steps-paste">Coller mon relevé</button>
+    <p class="hint">Compare une fois avec l'app Santé. Tes mesures restent sur cet appareil et dans tes copies de sauvegarde.</p></div>`);
 }
 // Le téléphone demande de confirmer le collage. S'il refuse, on peut coller à la main.
 async function pasteSteps() {
@@ -354,7 +394,7 @@ async function pasteSteps() {
   if (S.takeSteps(text) && sheet.open) sheet.close();
 }
 function openStepsPaste() {
-  openSheet(`<form method="dialog" id="steps-paste">${sheetHead('Coller mes pas')}
+  openSheet(`<form method="dialog" id="steps-paste">${sheetHead('Coller mon relevé')}
     <label class="field"><span class="label">Garde le doigt appuyé dans la case, puis touche « Coller »</span><textarea name="text" rows="7" autocomplete="off" spellcheck="false"></textarea></label>
     <button class="pill full">Ajouter<i>${ICON.check}</i></button></form>`);
 }
@@ -502,7 +542,8 @@ export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
   display: openDisplay, calendars: openCalendars,
-  'steps-week': openSteps, 'steps-guide': openStepsGuide, 'steps-paste': pasteSteps,
+  'health-more': () => (S.current() === 'weights' ? openWeight() : openSteps()), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
+  'steps-guide': openStepsGuide, 'steps-paste': pasteSteps,
   water: openWater, weather: openWeather, trains: openTrains, 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
   'cal-color': el => { palette = palette === el.dataset.id ? '' : el.dataset.id; openAgenda(); },
@@ -626,6 +667,7 @@ sheet.addEventListener('submit', e => {
   if (e.target.id === 'evening') return addTomorrow(String(data.get('next')).trim());
   if (e.target.id === 'city') return findCity(String(data.get('q')).trim());
   if (e.target.id === 'train-key') return saveTrainKey(String(data.get('key')).trim());
+  if (e.target.id === 'weight') return saveWeight(String(data.get('kg')));
   if (e.target.id === 'steps-paste') { if (S.takeSteps(String(data.get('text')))) sheet.close(); return; }
   if (e.target.id === 'agenda') return saveAgenda(String(data.get('key')).trim());
   if (e.target.id === 'welcome') {
