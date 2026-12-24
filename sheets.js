@@ -43,7 +43,7 @@ const letGo = e => {
 sheet.addEventListener('pointerup', letGo);
 sheet.addEventListener('pointercancel', letGo);
 export const refreshSheet = () => { if (sheet.open && live) live(); };
-sheet.addEventListener('close', () => { live = null; document.body.append($('#toast')); });
+sheet.addEventListener('close', () => { live = null; if (sheet.querySelector('.stage')) { sheet.querySelector('.stage').remove(); S.placeAvatar(); } document.body.append($('#toast')); });
 sheet.addEventListener('cancel', e => { if ($('#welcome')) e.preventDefault(); });
 sheet.addEventListener('click', e => { const r = sheet.getBoundingClientRect(); if (e.target === sheet && !$('#welcome') && (e.clientY < r.top || e.clientX < r.left || e.clientX > r.right || e.clientY > r.bottom)) dismiss(); });
 
@@ -259,12 +259,16 @@ function openWeekReview() {
   const short = day => L.toDate(day).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
   const tip = (a, i) => `<div class="tip"><p>${a.day !== undefined ? `<b>« ${esc(a.title)} » n'est jamais coché le ${L.DAYS[a.day]}.</b> Retirer ce jour ?` : `<b>« ${esc(a.title)} »${a.time ? ` de ${a.time}` : ''} est souvent oublié.</b> Retirer cet horaire ?`}</p>
     <div class="actions"><button type="button" class="quiet white" data-act="tip-yes" data-i="${i}">Retirer</button><button type="button" class="quiet" data-act="tip-no" data-i="${i}">Garder</button></div></div>`;
-  openSheet(`<form method="dialog" id="weekly">${sheetHead('Bilan de la semaine')}
-    <div class="lead"><p>Du ${short(w.from)} au ${short(end)}</p><strong class="huge">${w.rate ?? 0}<span>%</span></strong>
-      <p>${gap === null ? `${w.done} sur ${w.total} cochés` : gap === 0 ? 'Comme la semaine d\'avant' : `${Math.abs(gap)} points de ${gap > 0 ? 'plus' : 'moins'} que la semaine d'avant`}${w.tasksDone ? ` · ${plural(w.tasksDone, 'tâche')} terminée${w.tasksDone > 1 ? 's' : ''}` : ''}</p></div>
-    <div class="field"><span class="label">Routine par routine</span><ul class="rates">${w.rows.map(r => `<li><span><b>${esc(r.title)}</b><small>${r.done} sur ${r.total}</small></span><i style="--p:${Math.round(r.done / r.total * 100)}%"></i></li>`).join('')}</ul></div>
+  const mood = w.rate === null ? 'Ta semaine' : w.rate >= 80 ? 'Belle semaine' : w.rate >= 50 ? 'Bonne semaine' : 'Semaine tranquille', open = !!$('#weekly details[open]');
+  openSheet(`<form method="dialog" id="weekly">${sheetHead(mood)}
+    <div class="stage"></div>
+    <dl class="facts"><div><dt>${w.tasksDone > 1 ? 'Tâches finies' : 'Tâche finie'}</dt><dd>${w.tasksDone}</dd></div><div><dt>Routines</dt><dd>${w.rate === null ? '–' : `${w.rate} %`}</dd></div><div><dt>Nuit moyenne</dt><dd>${w.night === null ? '–' : L.duration(w.night)}</dd></div></dl>
+    <p class="week-line">Du ${short(w.from)} au ${short(end)}${gap === null ? '' : gap === 0 ? '<br>Autant de routines que la semaine d\'avant' : `<br>Routines : ${Math.abs(gap)} point${Math.abs(gap) > 1 ? 's' : ''} de ${gap > 0 ? 'plus' : 'moins'} que la semaine d'avant`}</p>
+    ${w.rows.length ? `<details${open ? ' open' : ''}><summary>Routine par routine</summary><ul class="rates">${w.rows.map(r => `<li><span><b>${esc(r.title)}</b><small>${r.done} sur ${r.total}</small></span><i style="--p:${Math.round(r.done / r.total * 100)}%"></i></li>`).join('')}</ul></details>` : ''}
     ${tips.length ? `<div class="field"><span class="label">À ajuster</span>${tips.map(tip).join('')}</div>` : ''}
     <button type="button" class="pill full" data-act="rv-week">C'est vu<i>${ICON.check}</i></button></form>`, openWeekReview);
+  // Il fête une semaine tenue à 80 %, sinon il marche.
+  S.lendAvatar($('#weekly .stage'), w.rate >= 80 ? 1 : Math.max(.3, (w.rate ?? 0) / 100));
 }
 
 /* ---------- Bienvenue ---------- */
@@ -368,12 +372,23 @@ function dropWeight(day) {
   toast('Pesée retirée', undoTo(before));
 }
 function openNight() {
-  const { state, today } = app, days = Object.keys(state.nights).filter(d => d <= today).sort().reverse(), night = state.nights[today] ?? state.nights[days[0]] ?? { bed: '23:00', up: '07:15' };
+  const { state, today } = app, days = Object.keys(state.nights).filter(d => d <= today).sort().reverse(), night = state.nights[today] ?? { ...(state.nights[days[0]] ?? { bed: '23:00', up: '07:15' }), ...(L.wakeTime(state, today) && { up: L.wakeTime(state, today) }) };
   openSheet(`<form method="dialog" id="night">${sheetHead('Ma nuit')}
     <strong class="huge night-long">${L.duration(L.asleep(night))}</strong>
     <div class="pair"><label><span>Coucher</span><input type="time" name="bed" value="${night.bed}" required></label><label><span>Lever</span><input type="time" name="up" value="${night.up}" required></label></div>
     <button class="pill full">Enregistrer cette nuit<i>${ICON.check}</i></button>
     ${days.length ? `<div class="set-box">${days.slice(0, 5).map(d => `<div class="set-row"><span>${L.dayLabel(d, today)}</span><b>${L.duration(L.asleep(state.nights[d]))}</b><button type="button" class="round" data-act="night-drop" data-day="${d}" aria-label="Retirer la nuit : ${L.dayLabel(d, today).toLowerCase()}">${ICON.trash}</button></div>`).join('')}</div>` : ''}</form>`);
+}
+// Juste après « Me lever » : l'heure du lever est déjà connue.
+export function openMorning() {
+  const { state, today } = app;
+  if (sheet.open || state.nights[today]) return;
+  const up = L.wakeTime(state, today), last = Object.keys(state.nights).filter(d => d < today).sort().at(-1), bed = L.bedtime(state, today) ?? state.nights[last]?.bed ?? '23:00';
+  if (!up) return;
+  openSheet(`<form method="dialog" id="night">${sheetHead('Bien dormi ?')}
+    <strong class="huge night-long">${L.asleep({ bed, up }) ? L.duration(L.asleep({ bed, up })) : '–'}</strong>
+    <div class="pair"><label><span>Tu t'es couché à</span><input type="time" name="bed" value="${bed}" required></label><label><span>Levé à</span><input type="time" name="up" value="${up}" required></label></div>
+    <button class="pill full">C'est noté<i>${ICON.check}</i></button></form>`);
 }
 function saveNight(bed, up) {
   const night = { bed, up }, before = snapshot();

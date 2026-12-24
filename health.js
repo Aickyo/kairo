@@ -139,12 +139,22 @@ function slide(stage) {
   for (const b of stage.querySelectorAll('.bubble')) b.animate([{ translate: `0 ${Math.round(b.offsetTop * (from / to - 1))}px` }, { translate: '0 0' }], time);
   avatar?.canvas.animate([{ transform: `scale(${from / to})` }, { transform: 'none' }], time);
 }
-async function load() {
-  if (loading || failed) return;
-  loading = import('./avatar.js').then(m => m.createAvatar(calm));
-  try { avatar = await loading; } catch { failed = true; }
-  loading = null;
-  if (app.tab === 'health') app.render();
+function load() {
+  if (failed) return null;
+  return loading ??= import('./avatar.js').then(m => m.createAvatar(calm)).then(a => { avatar = a; }, () => { failed = true; }).then(() => {
+    loading = null;
+    if (app.tab === 'health') app.render();
+  });
+}
+// Le bonhomme prêté à une feuille (le bilan de la semaine) ; sans lui, sa place disparaît.
+export async function lendAvatar(stage, part) {
+  if (!avatar) await load();
+  if (!stage.isConnected) return;
+  if (!avatar) return stage.remove();
+  stage.prepend(avatar.canvas);
+  light();
+  avatar.set(part);
+  avatar.start();
 }
 // Un module qui a échoué n'est pas retéléchargé par le navigateur : on relance la page, sur cet onglet.
 export function retryAvatar() {

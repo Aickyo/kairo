@@ -138,6 +138,19 @@ export function asleep({ bed, up }) {
 }
 export const sleeps = state => Object.fromEntries(Object.entries(state.nights).map(([day, night]) => [day, asleep(night)]));
 export const duration = min => `${Math.floor(min / 60)} h${min % 60 ? ` ${pad(min % 60)}` : ''}`;
+// La routine du lever, reconnue à son nom : « Me lever », « Réveil », « Me lever à 7 h »…
+export const isWake = title => /^(me |se |mon |le )?(lever|reveiller|reveil)( tot| a .*)?$/.test(title.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
+// Heure du lever d'après la case cochée. Cochée plus d'une heure après l'horaire, on garde l'horaire : c'était un oubli.
+export function wakeTime(state, day) {
+  for (const o of occurrences(state, day, day)) {
+    const at = o.kind === 'routine' && o.done && isWake(o.title) ? state.done[day][o.key] : 0;
+    if (!at) continue;
+    const real = new Date(at), time = nowTime(real);
+    if (dayKey(real) === day && (o.time ? Math.abs(toMinutes(time) - toMinutes(o.time)) <= 60 : time < '13:00')) return time;
+    if (o.time) return o.time;
+  }
+  return null;
+}
 // Heure moyenne de coucher sur 7 nuits. On compte depuis midi : 23:30 et 00:30 donnent bien minuit.
 export function bedtime(state, today) {
   const list = Array.from({ length: 7 }, (_, i) => state.nights[addDays(today, -i)]).filter(Boolean).map(n => (toMinutes(n.bed) + 720) % 1440);
@@ -385,7 +398,8 @@ export function weekReview(state, end) {
   const from = addDays(end, -6);
   const now = total(from, end), before = total(addDays(from, -7), addDays(from, -1));
   now.rows.sort((a, b) => b.done / b.total - a.done / a.total);
-  return { ...now, from, end, previous: before.rate, tasksDone: state.tasks.filter(t => t.doneOn >= from && t.doneOn <= end).length };
+  const nights = Array.from({ length: 7 }, (_, i) => state.nights[addDays(from, i)]).filter(Boolean).map(asleep);
+  return { ...now, from, end, previous: before.rate, night: nights.length ? Math.round(nights.reduce((a, b) => a + b, 0) / nights.length) : null, tasksDone: state.tasks.filter(t => t.doneOn >= from && t.doneOn <= end).length };
 }
 
 // Ce qui ne prend pas depuis trois semaines : un jour jamais coché, ou un horaire souvent sauté.

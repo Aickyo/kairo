@@ -8,7 +8,7 @@ import { viewToday, onPageScroll, goToPage, restorePage, showDoses } from './hom
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, setWay, way } from './train.js';
-import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
+import { SHEET_ACTIONS, openMorning, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
 import { viewHealth, placeAvatar, retryAvatar, choose, current, unpick, light, waiting } from './health.js';
 import { createHero } from './hero.js';
 import { initGestures, busy as gesturing } from './gestures.js';
@@ -153,6 +153,8 @@ const ACTIONS = {
       app.render();
       if (kind === 'routine') { pop($(`#view .orb[data-id="${CSS.escape(id)}"]`)); pop($(`#view .dose[data-key="${CSS.escape(key)}"] svg`)); }
     }
+    // Le lever coché : il ne manque que l'heure du coucher pour noter la nuit.
+    if (kind === 'routine' && day === app.today && app.state.done[day]?.[key] && !app.state.nights[day] && !app.state.hide['health:nights'] && L.isWake(app.state.routines.find(r => r.id === id)?.title ?? '')) setTimeout(openMorning, calm.matches ? 0 : 650);
     if (L.progress(app.state, app.today, app.today).done > before) { hero.flow(); pop($('#view .score')); }
   },
   ring: el => {
