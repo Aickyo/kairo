@@ -139,18 +139,27 @@ function arcs(slots) {
   }).join(', ')})`;
 }
 
+let opened = ''; // routine dont on voit toutes les prises
+export const showDoses = id => { opened = opened === id ? '' : id; };
+
 function routineStrip(list, time) {
   if (!list.length) return '';
   const groups = [...new Set(list.map(o => o.id))].map(id => list.filter(o => o.id === id));
   const ring = slots => {
     const due = slots.filter(s => !s.skipped), done = due.filter(s => s.done).length, full = due.length > 0 && done === due.length;
     const o = L.nextStep(slots, time) ?? due.at(-1) ?? slots.at(-1), state = full ? 'terminée' : due.length ? `${done} sur ${due.length}, ${o.time || 'dans la journée'}` : "pas aujourd'hui";
-    return `<li class="habit ${tone(o.time)}${full ? ' full' : ''}${due.length ? '' : ' off'}" data-k="r-${esc(o.id)}">
-      <button type="button" class="orb" data-act="toggle" data-kind="routine" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${app.today}" role="checkbox" aria-checked="${full}" aria-label="${esc(o.title)}, ${state}"><i style="background:${arcs(slots)}"></i>${full ? ICON.check : `<span>${due.length ? o.time || 'Libre' : 'Repos'}</span>`}</button>
+    // Une seule prise : on coche l'anneau. Plusieurs : il ouvre la liste, pour cocher et décocher chacune.
+    const many = slots.length > 1, act = many ? `data-act="doses" data-id="${esc(o.id)}" aria-expanded="${opened === o.id}"` : `data-act="toggle" data-kind="routine" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${app.today}" role="checkbox" aria-checked="${full}"`;
+    return `<li class="habit ${tone(o.time)}${full ? ' full' : ''}${due.length ? '' : ' off'}${many && opened === o.id ? ' open' : ''}" data-k="r-${esc(o.id)}">
+      <button type="button" class="orb" ${act} aria-label="${esc(o.title)}, ${state}"><i style="background:${arcs(slots)}"></i>${full ? ICON.check : `<span>${due.length ? o.time || 'Libre' : 'Repos'}</span>`}</button>
       <button type="button" class="habit-name" data-act="edit" data-kind="routine" data-id="${esc(o.id)}"><span>${esc(o.title)}</span></button></li>`;
   };
-  return `<section>${title(`Routines <span>${list.filter(o => o.done).length} sur ${list.filter(o => !o.skipped).length}</span>`, 'routines', '', 'Gérer')}<ul class="habits" style="--n:${groups.length < 5 ? groups.length : groups.length < 7 ? 3 : 4}">${groups.map(ring).join('')}</ul></section>`;
+  const cols = groups.length < 5 ? groups.length : groups.length < 7 ? 3 : 4, items = groups.map(ring), at = groups.findIndex(g => g[0].id === opened && g.length > 1);
+  if (at >= 0) items.splice(Math.ceil((at + 1) / cols) * cols, 0, doses(groups[at]));
+  return `<section>${title(`Routines <span>${list.filter(o => o.done).length} sur ${list.filter(o => !o.skipped).length}</span>`, 'routines', '', 'Gérer')}<ul class="habits" style="--n:${cols}">${items.join('')}</ul></section>`;
 }
+
+const doses = slots => `<li class="doses" data-k="doses-${esc(slots[0].id)}">${slots.map(s => `<button type="button" class="dose ${tone(s.time)}${s.done ? ' on' : ''}${s.skipped ? ' skipped' : ''}" data-act="toggle" data-kind="routine" data-id="${esc(s.id)}" data-key="${esc(s.key)}" data-day="${app.today}" role="checkbox" aria-checked="${s.done}" aria-label="${esc(s.title)}, ${s.time || 'dans la journée'}${s.skipped ? ', passée' : ''}">${s.done ? ICON.check : ''}${s.time || 'Libre'}</button>`).join('')}</li>`;
 
 /* ---------- Tâches ---------- */
 

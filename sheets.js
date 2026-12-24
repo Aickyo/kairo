@@ -188,16 +188,15 @@ export function skipKeys(id, keys) {
 
 /* ---------- Domaines et projets ---------- */
 
-function openPlace(values) {
+// before : le projet devant lequel ranger le nouveau.
+export function openPlace(values) {
   place = { id: null, title: '', type: 'area', area: '', ...values };
   const isArea = place.type === 'area', name = isArea ? 'domaine' : 'projet';
-  openSheet(`<form method="dialog" id="place">${sheetHead(place.id ? `Modifier le ${name}` : place.choose ? 'Nouvelle liste' : `Nouveau ${name}`)}
-    ${place.choose ? `<div class="segmented">${press(!isArea, 'place-type', 'Projet', ' data-type="project"')}${press(isArea, 'place-type', 'Domaine', ' data-type="area"')}</div>
-      <p class="hint">${isArea ? 'Un domaine regroupe des projets : Achats & envies, Voyages & loisirs…' : 'Un projet contient des tâches : À acheter, Cadeaux…'}</p>` : ''}
+  openSheet(`<form method="dialog" id="place">${sheetHead(place.id ? `Modifier le ${name}` : `Nouveau ${name}`)}
     <input id="p-title" class="big" name="title" value="${esc(place.title)}" placeholder="${isArea ? 'Voyages & loisirs' : 'À acheter'}" aria-label="Nom" maxlength="200" autocomplete="off">
     ${isArea ? '' : `<label class="field"><span class="label">Domaine</span><select name="area"><option value="">Aucun</option>${app.state.areas.map(a => `<option value="${esc(a.id)}"${a.id === place.area ? ' selected' : ''}>${esc(a.title)}</option>`).join('')}</select></label>`}
     <button class="pill full">Enregistrer<i>${ICON.check}</i></button>
-    ${place.id ? `<div class="chips">${isArea ? `<button type="button" data-act="new-project" data-area="${esc(place.id)}">Nouveau projet</button><button type="button" data-act="hide-area">Masquer</button>` : ''}<button type="button" class="danger" data-act="delete-place">Supprimer le ${name}</button></div><p class="hint">Ses tâches ne sont pas perdues : elles restent dans « Toutes ».</p>` : ''}</form>`);
+    ${place.id ? `<div class="chips">${isArea ? '<button type="button" data-act="hide-area">Masquer</button>' : ''}<button type="button" class="danger" data-act="delete-place">Supprimer le ${name}</button></div><p class="hint">Ses tâches ne sont pas perdues : elles restent dans « Toutes ».</p>` : ''}</form>`);
   if (!place.id) $('#p-title').focus();
 }
 function savePlace(data) {
@@ -207,7 +206,7 @@ function savePlace(data) {
   const values = isArea ? { title } : { title, area: String(data.get('area')) };
   const found = pool.find(x => x.id === place.id);
   if (found) Object.assign(found, values);
-  else { const id = L.uid(); pool.push({ id, ...values }); app.trail.push(app.list); app.list = id; }
+  else { const id = L.uid(), at = pool.findIndex(x => x.id === place.before); pool.splice(at < 0 ? pool.length : at, 0, { id, ...values }); app.trail.push(app.list); app.list = id; }
   sheet.close();
   commit();
 }
@@ -465,9 +464,6 @@ export const SHEET_ACTIONS = {
     skipKeys(r.id, L.versionOn(r, app.today).slots.map(s => `${r.id}:${s.id}`).filter(k => !app.state.done[app.today]?.[k]));
   },
 
-  'new-list': () => openPlace({ type: 'project', choose: true }),
-  'place-type': el => openPlace({ ...place, type: el.dataset.type, title: $('#p-title').value }),
-  'new-project': el => openPlace({ type: 'project', area: el.dataset.area }),
   'edit-place': () => {
     const area = app.state.areas.find(a => a.id === app.list);
     openPlace(area ? { ...area, type: 'area' } : { ...app.state.projects.find(p => p.id === app.list), type: 'project' });

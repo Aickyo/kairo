@@ -3,6 +3,7 @@ import * as L from './logic.js';
 import { app, $, commit, toast, snapshot, undoTo } from './store.js';
 import { editing } from './tasks.js';
 import { calm, EASE, spot, behind } from './motion.js';
+import { rowUnder } from './plus.js';
 
 const view = $('#view');
 const NEAR = 76, EDGE = 30, HOLD = 380;
@@ -131,9 +132,15 @@ function lift() {
   scrollEdges();
 }
 function follow() {
-  const { base, item, slots, others } = g, top = g.cy + scrollY - g.grab;
+  const { base, item, slots, others } = g, type = item.parentElement.dataset.sort, top = g.cy + scrollY - g.grab;
   const lands = s => (s.y > base.y ? s.y - base.h : s.y);
   item.style.transform = `translateY(${top - base.y}px) scale(1.03)`;
+  // Sur un projet ou un domaine, la ligne se range dedans ; sinon elle se glisse entre deux autres.
+  const under = rowUnder(g.x, g.cy, type === 'task' ? ['project', 'area'] : ['area']), into = under && under.id !== (type === 'task' ? '' : app.state.projects.find(p => p.id === item.dataset.id).area) ? under : null;
+  if (into?.el !== g.into?.el) { g.into?.el.classList.remove('into'); into?.el.classList.add('into'); if (into) navigator.vibrate?.(6); }
+  g.into = into;
+  item.classList.toggle('aimed', !!into);
+  if (into) return;
   g.slot = slots.reduce((best, s) => (Math.abs(lands(s) - top) < Math.abs(lands(best) - top) ? s : best));
   const at = g.slot.y;
   for (const { el, y } of others) el.style.transform = y > base.y && y < at ? `translateY(${-base.h}px)` : y < base.y && y >= at ? `translateY(${base.h}px)` : '';
@@ -144,13 +151,19 @@ function scrollEdges() {
   if (step) { scrollBy(0, step); follow(); }
   requestAnimationFrame(scrollEdges);
 }
-function land({ item, slot, home, others, base, cy, grab }, ok) {
+function land({ item, slot, home, others, base, cy, grab, into }, ok) {
   const { state } = app, before = snapshot(), type = item.parentElement.dataset.sort, { id } = item.dataset, top = cy + scrollY - grab;
-  item.classList.remove('lifted');
+  item.classList.remove('lifted', 'aimed');
+  into?.el.classList.remove('into');
   item.style.transform = '';
   for (const o of others) o.el.style.transform = '';
   let from = '', to = '';
-  if (ok && slot !== home) {
+  if (ok && into) {
+    if (type === 'task') Object.assign(state.tasks.find(x => x.id === id), { home: into.id, section: '' });
+    else state.projects.find(x => x.id === id).area = into.id;
+    commit();
+    toast(`Déplacé dans « ${L.homeLabel(state, into.id)} »`, undoTo(before));
+  } else if (ok && slot !== home) {
     slot.ul.insertBefore(item, slot.before);
     const ids = [...view.querySelectorAll(`[data-sort="${type}"] > [data-id]`)].map(x => x.dataset.id);
     if (type === 'task') {

@@ -4,15 +4,16 @@ import * as agenda from './agenda.js';
 import { app, $, commit, save, toast, snapshot, undoTo, ICON } from './store.js';
 import { viewCalendar, viewRoutines, fitCalendar } from './views.js';
 import { viewTasks, startEdit, openCard, focusCard, removeTask, finishEdit, keepEdit, editing, clearSearch, growAll, backTarget, EDIT_ACTIONS } from './tasks.js';
-import { viewToday, onPageScroll, goToPage, restorePage } from './home.js';
+import { viewToday, onPageScroll, goToPage, restorePage, showDoses } from './home.js';
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
-import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys } from './sheets.js';
+import { SHEET_ACTIONS, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
 import { createHero } from './hero.js';
-import { initGestures, busy } from './gestures.js';
+import { initGestures, busy as gesturing } from './gestures.js';
+import { adding, initPlus, openMenu } from './plus.js';
 import { calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
 
-const hero = createHero();
+const hero = createHero(), busy = () => gesturing() || adding();
 const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, routines: viewRoutines, settings: viewSettings };
 const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['settings', 'Réglages']];
 let shown = ''; // écran affiché
@@ -118,13 +119,8 @@ const ACTIONS = {
   page: el => goToPage(+el.dataset.step, calm.matches ? 'auto' : 'smooth'),
   open: el => go(() => { app.trail.push(app.list); app.tab = 'tasks'; app.list = el.dataset.list; }, 1),
   back: () => go(() => { app.list = backTarget(); app.trail.pop(); }, -1),
-  // Dans Tâches, la carte s'ouvre sur place ; depuis la racine, en tête de « Toutes ».
-  add: () => {
-    if (app.tab !== 'tasks') return addHere();
-    if (app.list && app.list !== 'done') return startEdit();
-    go(() => { app.trail.push(null); app.list = 'all'; openCard(); });
-    focusCard();
-  },
+  add: () => (app.tab === 'tasks' ? openMenu() : addHere()),
+  doses: el => { showDoses(el.dataset.id); app.render(); $('.doses')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); },
   'cal-toggle': el => {
     const c = agenda.list().find(x => x.id === el.dataset.id);
     agenda.setPref(c.id, { hidden: !c.hidden }, app.today);
@@ -133,7 +129,7 @@ const ACTIONS = {
   edit: el => (app.tab === 'tasks' && app.list ? startEdit(el.dataset.id) : editItem(el.dataset.kind, el.dataset.id)),
   toggle: el => {
     const { kind, id, key, day } = el.dataset;
-    const before = L.progress(app.state, app.today, app.today).done, orb = el.matches('.orb'), old = orb && snapshot();
+    const before = L.progress(app.state, app.today, app.today).done;
     L.toggle(app.state, kind, id, key, day, new Date());
     navigator.storage?.persist?.();
     save();
@@ -146,9 +142,7 @@ const ACTIONS = {
       settleRows();
     } else {
       app.render();
-      if (kind === 'routine') pop($(`#view .orb[data-id="${CSS.escape(id)}"]`));
-      // L'anneau est déjà passé à la prise suivante : on ne peut plus le retoucher pour décocher.
-      if (orb && $(`#view .orb[data-id="${CSS.escape(id)}"]`)?.dataset.key !== key) toast('Prise cochée', undoTo(old));
+      if (kind === 'routine') { pop($(`#view .orb[data-id="${CSS.escape(id)}"]`)); pop($(`#view .dose[data-key="${CSS.escape(key)}"] svg`)); }
     }
     if (L.progress(app.state, app.today, app.today).done > before) { hero.flow(); pop($('#view .score')); }
   },
@@ -218,6 +212,25 @@ initGestures({
   back: button => ACTIONS[button.dataset.act](button),
   under,
   month: changeMonth,
+});
+// Une nouvelle tâche : la carte s'ouvre dans la liste, qu'on y soit déjà ou non.
+function addIn(id) {
+  if (app.list === id) return startEdit();
+  go(() => { app.trail.push(app.list); app.list = id; openCard(); });
+  focusCard();
+}
+const areaHere = () => { const { areas, projects } = app.state; return areas.find(a => a.id === app.list)?.id ?? projects.find(p => p.id === app.list)?.area ?? ''; };
+initPlus({
+  task: area => addIn(area || (app.list && app.list !== 'done' ? app.list : 'all')),
+  project: area => openPlace({ type: 'project', area: area || areaHere() }),
+  area: () => openPlace({ type: 'area' }),
+  section: () => ACTIONS['new-section'](),
+  drop: t => {
+    if (t.kind === 'area') return openMenu({ area: t.id });
+    if (t.kind) return addIn(t.id);
+    if (t.type === 'project') return openPlace({ type: 'project', area: t.ul.dataset.area, before: t.before });
+    startEdit('', t.ul && { home: t.ul.dataset.home, section: t.ul.dataset.section ?? '', after: t.after });
+  },
 });
 let resizing = 0;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (app.tab === 'calendar' && !busy()) app.render(); }, 150); });
