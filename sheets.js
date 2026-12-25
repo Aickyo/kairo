@@ -3,6 +3,7 @@ import * as L from './logic.js';
 import * as agenda from './agenda.js';
 import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } from './store.js';
 import * as W from './weather.js';
+import { THEMES, nextFeasts } from './feast.js';
 import * as T from './train.js';
 import { tripView, paintTrip, wakeTrip, freshTrip, TRIP_ACTIONS } from './trip.js';
 import * as S from './health.js';
@@ -488,6 +489,13 @@ function openWeather() {
     <button type="button" class="quiet wide" data-act="city">Changer de ville</button></div>`);
 }
 
+function openFeasts() {
+  const { today } = app;
+  openSheet(`<div class="sheet-body">${sheetHead('Prochaines fêtes')}
+    <div class="set-box feasts">${nextFeasts(today).map(f => `<button type="button" class="set-row" data-act="feast" data-key="${f.theme}"><i style="background:linear-gradient(135deg, ${THEMES[f.theme].tones.join(', ')})"></i><span>${THEMES[f.theme].name}<small>${L.toDate(f.day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</small></span>${ICON.eye}</button>`).join('')}</div>
+    <p class="hint">Touche une fête pour voir son thème sur l'accueil.</p></div>`);
+}
+
 // Le trajet se redessine lui-même : la saisie en cours n'est jamais coupée.
 function openTrip(wake = true) {
   if (wake) freshTrip();
@@ -664,6 +672,14 @@ const change = fn => el => { draft.touched = true; fn(el); renderEditor(); };
 export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
+  feasts: openFeasts,
+  feast: el => {
+    sheet.close();
+    Object.assign(app, { feast: el.dataset.key, tab: 'today', list: null });
+    app.render();
+    scrollTo(0, 0);
+    toast(`Aperçu : ${THEMES[app.feast].name}`, () => { app.feast = ''; app.render(); });
+  },
   display: openDisplay, calendars: openCalendars,
   'health-more': () => ({ nights: openNight, weights: openWeight, water: openWater }[S.current()] ?? openSteps)(), night: openNight, 'night-drop': el => dropNight(el.dataset.day), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
   'steps-guide': openStepsGuide, 'steps-paste': pasteSteps, 'steps-update': () => (/iPhone|iPad/.test(navigator.userAgent) ? S.runShortcut() : pasteSteps()),

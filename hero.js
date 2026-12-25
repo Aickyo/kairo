@@ -4,7 +4,7 @@
 const VERTEX = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
 const FRAGMENT = `
 precision highp float;
-uniform vec2 size; uniform float t;
+uniform vec2 size; uniform float t; uniform vec4 one; uniform vec3 two;
 float height(vec2 p) {
   p += .32 * vec2(sin(p.y * 1.9 + t), sin(p.x * 1.6 - t * .8));
   p += .16 * vec2(sin(p.y * 3.7 - t * .6 + 1.7), sin(p.x * 3.1 + 2.3));
@@ -23,6 +23,8 @@ void main() {
   float rim   = pow(1. - n.z, 2.4);
   vec3 film = .5 + .5 * cos(6.2832 * (a * .62 + h * .3 + vec3(.02, .36, .64)));
   film = mix(vec3(dot(film, vec3(.33))), film, .62) * vec3(.94, .92, 1.08);
+  // Un jour de fête, deux couleurs remplacent l'irisé ; one.a dit à quel point.
+  film = mix(film, mix(one.rgb, two, smoothstep(.25, .75, .5 + .5 * sin(a * 2.4 + h * 1.3 + p.x))) * 1.25, one.a);
   float zone = smoothstep(-.35, .9, sin(p.y * 2.1 + p.x * .8 + 1.2 + t * .5));
   vec3 color = vec3(.52, .55, .64) * sheen * .5;
   color += film * sheen * zone * 1.05;
@@ -37,9 +39,9 @@ export function createHero() {
   canvas.setAttribute('aria-hidden', 'true');
   const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
   // Sans WebGL, le dégradé CSS de .hero suffit.
-  if (!gl) return { canvas, draw() {}, flow() {} };
+  if (!gl) return { canvas, draw() {}, flow() {}, tone() {} };
 
-  let size, time;
+  let size, time, one, two, tones = null;
   const setup = () => {
     const program = gl.createProgram();
     for (const [type, source] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]]) {
@@ -57,6 +59,7 @@ export function createHero() {
     gl.vertexAttribPointer(gl.getAttribLocation(program, 'p'), 2, gl.FLOAT, false, 0, 0);
     size = gl.getUniformLocation(program, 'size');
     time = gl.getUniformLocation(program, 't');
+    [one, two] = ['one', 'two'].map(name => gl.getUniformLocation(program, name));
   };
   setup();
 
@@ -69,6 +72,8 @@ export function createHero() {
     gl.viewport(0, 0, w, h);
     gl.uniform2f(size, w, h);
     gl.uniform1f(time, phase);
+    gl.uniform4f(one, ...(tones?.[0] ?? [0, 0, 0]), tones ? .88 : 0);
+    gl.uniform3f(two, ...(tones?.[1] ?? [0, 0, 0]));
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   };
   const flow = () => {
@@ -86,5 +91,6 @@ export function createHero() {
   canvas.addEventListener('webglcontextlost', e => e.preventDefault());
   canvas.addEventListener('webglcontextrestored', () => { setup(); draw(); });
   new ResizeObserver(draw).observe(canvas);
-  return { canvas, draw, flow };
+  const tone = colors => { tones = colors?.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255)) ?? null; };
+  return { canvas, draw, flow, tone };
 }

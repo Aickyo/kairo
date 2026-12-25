@@ -4,21 +4,40 @@ import * as agenda from './agenda.js';
 import { app, $, commit, save, toast, snapshot, undoTo, ICON } from './store.js';
 import { viewCalendar, viewRoutines, fitCalendar } from './views.js';
 import { viewTasks, startEdit, openCard, focusCard, removeTask, finishEdit, keepEdit, editing, clearSearch, growAll, backTarget, EDIT_ACTIONS } from './tasks.js';
-import { viewToday, onPageScroll, goToPage, restorePage, showDoses } from './home.js';
+import { viewToday, feastNow, onPageScroll, goToPage, restorePage, showDoses } from './home.js';
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, openMorning, openEvening, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
 import { viewHealth, placeAvatar, retryAvatar, choose, current, unpick, light, waiting } from './health.js';
 import { createHero } from './hero.js';
+import { THEMES, createFlurry } from './feast.js';
 import { initGestures, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
 import { calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
 
-const hero = createHero(), busy = () => gesturing() || adding();
+const flurry = createFlurry(), hero = createHero(), busy = () => gesturing() || adding();
 const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, health: viewHealth, routines: viewRoutines, settings: viewSettings };
 const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['health', 'Santé'], ['settings', 'Réglages']];
 let shown = ''; // écran affiché
+
+// L'accueil prend les couleurs de la fête du jour, et les rend ailleurs.
+function dress(slot, fresh) {
+  const id = slot ? feastNow().theme : '', { style, dataset } = document.body;
+  if (id) {
+    const [a, b] = THEMES[id].tones;
+    dataset.feast = id;
+    style.setProperty('--spectrum', `linear-gradient(90deg, ${THEMES[id].colors.slice(0, 3).map(c => `color-mix(in srgb, ${c} 82%, #fff)`).join(', ')})`);
+    style.setProperty('--glow', `color-mix(in srgb, ${a} 30%, #0000)`);
+    style.setProperty('--glow-2', `color-mix(in srgb, ${b} 26%, #0000)`);
+  } else { delete dataset.feast; style.removeProperty('--spectrum'); }
+  if (!slot) { app.feast = ''; return flurry.show(''); } // l'aperçu s'arrête en quittant l'accueil
+  slot.prepend(hero.canvas);
+  hero.tone(id ? THEMES[id].tones : null);
+  hero.draw();
+  if (id) hero.canvas.after(flurry.canvas); else flurry.canvas.remove();
+  flurry.show(id, fresh);
+}
 
 app.render = function render() {
   const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
@@ -54,7 +73,8 @@ app.render = function render() {
   }
   if (same) $(same)?.focus({ preventScroll: true });
   const slot = $('.hero');
-  if (slot) { slot.prepend(hero.canvas); hero.draw(); restorePage(fresh); }
+  dress(slot, fresh);
+  if (slot) restorePage(fresh);
   placeAvatar();
   play(before);
   turnBoard(fresh);

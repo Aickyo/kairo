@@ -5,6 +5,13 @@ import * as agenda from './agenda.js';
 import { weather, weatherIcon, describe } from './weather.js';
 import { row, head, fold } from './parts.js';
 import { trainBoard } from './train.js';
+import { THEMES, feastOn, nextFeasts, garland } from './feast.js';
+
+// app.feast : un thème regardé en avance depuis les réglages.
+export function feastNow() {
+  if (app.feast) return { theme: app.feast, wish: nextFeasts(app.today).find(f => f.theme === app.feast)?.wish ?? '', line: `Aperçu : ${THEMES[app.feast].name}` };
+  return app.state.hide.feasts ? { theme: '', wish: '', line: '' } : feastOn(app.today);
+}
 
 export function viewToday() {
   const { state, today } = app, { hide } = state;
@@ -12,7 +19,8 @@ export function viewToday() {
   const all = L.occurrences(state, today, today);
   const { done, total } = L.progress(state, today, today);
   const next = L.nextStep(all, time);
-  const hello = now.getHours() >= 18 || now.getHours() < 5 ? 'Bonsoir' : 'Bonjour';
+  const feast = feastNow(), hang = feast.theme ? garland(feast.theme) : '';
+  const hello = feast.wish || (now.getHours() >= 18 || now.getHours() < 5 ? 'Bonsoir' : 'Bonjour');
   const date = now.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
 
   const step = next
@@ -24,8 +32,8 @@ export function viewToday() {
   const busy = ahead.whole.length + ahead.items.length > 0;
   const later = hide['home:agenda'] ? null : L.nextMeeting(agenda.eventsOn, today, busy);
   const tiles = [hide['home:water'] ? '' : waterWidget(time), hide['home:weather'] ? '' : weatherWidget()].filter(Boolean);
-  return `<div class="narrow home">${head(date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`)}
-      ${busy ? poster(ahead, later, step, done, total) : `<section class="hero" aria-label="Journée : ${done} sur ${total}"><div class="hero-top"><strong class="score">${done}<span>/${total}</span></strong>${later ? soon(later) : ''}</div>${step}</section>`}
+  return `<div class="narrow home">${head(feast.line ? `${date} · <b class="spectrum">${feast.line}</b>` : date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`)}
+      ${busy ? poster(ahead, later, step, done, total, hang) : `<section class="hero" aria-label="Journée : ${done} sur ${total}">${hang}<div class="hero-top"><strong class="score">${done}<span>/${total}</span></strong>${later ? soon(later) : ''}</div>${step}</section>`}
       ${notice(now)}
       ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
       ${tiles.length ? `<div class="tiles n${tiles.length}" data-k="tiles">${tiles.join('')}</div>` : ''}
@@ -82,7 +90,7 @@ function after(event) {
 
 // Une page par événement, on glisse de l'une à l'autre : le titre du jour (« Télétravail »),
 // puis les rendez-vous à venir, puis le prochain d'un autre jour.
-function poster({ whole, items }, later, step, done, total) {
+function poster({ whole, items }, later, step, done, total, hang) {
   const { today } = app, first = items[0];
   const pill = first ? `<span class="page-pill glass" style="--c:${first.e.color}"><i></i><span>${first.wait ? first.e.time : 'En ce moment,'} ${esc(first.e.title)}</span></span>` : '';
   const pages = whole.map((e, i) => ({ e, day: today, when: "Aujourd'hui", hours: after(e), pill: i ? '' : pill }));
@@ -93,7 +101,7 @@ function poster({ whole, items }, later, step, done, total) {
   if (later) pages.push({ e: later.e, day: later.day, when: dayName(later), hours: later.e.end && later.e.last === later.day ? `${later.e.time} – ${later.e.end}` : later.e.time });
   const page = ({ e, day, when, hours, pill = '' }) => `<button type="button" class="page" style="--c:${e.color}" data-key="${esc(`${day}|${e.id}`)}" ${openDay(day)}><span class="page-when">${when}</span><strong class="${e.title.length > 12 ? 'long' : ''}" style="--longest:${Math.min(16, Math.max(6, ...e.title.split(/[\s-]+/).map(w => w.length)))}">${esc(e.title)}</strong><span class="page-hours">${hours}</span>${pill}</button>`;
   const dots = pages.length < 2 ? '' : `<div class="dots">${pages.map((p, i) => `<button type="button" data-act="page" data-step="${i}" aria-label="Événement ${i + 1} sur ${pages.length}"><i></i></button>`).join('')}</div>`;
-  return `<section class="hero poster" style="--c:${pages[0].e.color}" aria-label="Agenda du jour et prochaine étape">
+  return `<section class="hero poster" style="--c:${pages[0].e.color}" aria-label="Agenda du jour et prochaine étape">${hang}
       <span class="mini" role="img" aria-label="${done} sur ${total} fait"><i data-fill="score" style="--p:${total ? Math.round(done / total * 100) : 0}%"></i><b>${done}/${total}</b></span>
       <div class="pages">${pages.map(page).join('')}</div><div class="hero-stack">${dots}${step}</div></section>`;
 }
