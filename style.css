@@ -510,6 +510,7 @@ body:has(#fab:not([hidden])) > #toast { bottom: calc(max(var(--safe-b), 10px) + 
 .plus-menu i { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; flex: none; color: #fff; background: linear-gradient(150deg, #57575c, #38383d); }
 .plus-menu [data-type=task] i { background: linear-gradient(150deg, #4c9bea, #2a6fce); }
 .plus-menu [data-type=project] i { background: linear-gradient(150deg, #e673a3, #c23f78); }
+.plus-menu [data-type=shop] i { background: linear-gradient(150deg, #6fcf97, #2f9a62); }
 .plus-menu [data-type=area] i { background: linear-gradient(150deg, #ffb347, #d9782b); }
 .plus-menu i svg { width: 20px; height: 20px; stroke-width: 2; }
 .plus-menu b, .plus-menu small { display: block; }
@@ -727,9 +728,6 @@ input.big { font-size: 20px; min-height: 58px; font-weight: 540; }
 .tomorrow .row-body { min-height: 44px; padding-right: 0; }
 
 /* Mode courses */
-.shop-open { display: flex; align-items: center; gap: 9px; min-height: 44px; margin: 0 4px 16px; padding: 0 18px 0 14px; border-radius: 99px; font-weight: 600; background: color-mix(in srgb, var(--a) 20%, #111114); color: color-mix(in srgb, var(--a) 55%, #fff); }
-.shop-open svg { width: 21px; height: 21px; }
-.shop-open:active { transform: scale(.97); }
 dialog.shop { height: var(--seen, 100dvh); max-height: none; border: 0; border-radius: 0; background: #000; padding: calc(env(safe-area-inset-top, 0px) + 12px) 0 0; overflow: hidden; }
 dialog.shop .sheet-head::before { display: none; }
 #shop { height: 100%; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
@@ -751,6 +749,17 @@ dialog.shop .sheet-head::before { display: none; }
 .shop-row.on svg { opacity: 1; }
 .shop-row span { min-width: 0; overflow-wrap: anywhere; }
 .shop-row.on span { color: var(--faint); text-decoration: line-through; }
+
+/* Le plan clair */
+.plan-art { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; animation: appear-map .3s; }
+@keyframes appear-map { from { opacity: 0; } }
+.trip-map.plan { background: #f3f4f5; }
+.trip-map.plan .shade { stroke: #3c404333; stroke-width: 11; }
+.trip-map .pin { fill: #ea4335; stroke: #fff; stroke-width: 1.6; }
+.trip-map .eye { fill: #7d1610; stroke: none; }
+.plan .map-tools button { background: #fff; color: #3c4043; box-shadow: 0 1px 5px #0005; }
+.trip-map.plan > small { background: #ffffffcc; color: #3c4043; font-size: 10px; }
+.plan .map-names b, .map-names b { box-shadow: 0 1px 6px #0006; }
 
 /* Fêtes */
 body[data-feast] { background: radial-gradient(75% 300px at 12% 0, var(--glow), #0000), radial-gradient(75% 340px at 92% 40px, var(--glow-2), #0000), #000; }
@@ -829,7 +838,7 @@ body[data-feast] { background: radial-gradient(75% 300px at 12% 0, var(--glow), 
 .trip-map .edge { stroke: #fff; stroke-width: 8.5; }
 .trip-map .foot { stroke: #fff; stroke-width: 3.5; stroke-dasharray: .1 7; }
 .trip-map circle { fill: #fff; stroke: #111114; stroke-width: 2; }
-.trip-map .start { fill: #7ecdf5; stroke: #fff; stroke-width: 3; }
+.trip-map .start { fill: #1a73e8; stroke: #fff; stroke-width: 3; }
 .trip-map .end { fill: #f6a0be; stroke: #fff; stroke-width: 3; }
 .trip-map > small { position: absolute; left: 10px; top: 8px; padding: 1px 7px; border-radius: 9px; background: #000000a6; color: #d6d6dc; font-size: 11px; }
 .trip-sum { display: flex; align-items: baseline; gap: 12px; margin: 14px 2px 12px; }

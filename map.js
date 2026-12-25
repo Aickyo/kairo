@@ -1,15 +1,16 @@
 // La carte d'un trajet : on la déplace au doigt, on zoome à deux doigts ou d'un double appui, on l'ouvre en grand.
-// Fonds de carte de l'IGN, sans compte : la photo aérienne avec le nom des villes, ou le plan.
+// Deux fonds, sans compte : un plan clair (plan.js), ou la photo aérienne de l'IGN avec le nom des villes.
 import { esc, ICON } from './store.js';
 import { calm } from './motion.js';
+import { createPlan, CREDIT } from './plan.js';
 
 const MAX = 180 * 2 ** 18, MIN = 180 * 2 ** 7;
 // least : taille minimale d'une tuile à l'écran. Petite pour une photo nette, plus grande pour des noms lisibles.
 const PHOTO = { layer: 'ORTHOIMAGERY.ORTHOPHOTOS', format: 'image/jpeg', least: 128, top: 19 }, NAMES = { layer: 'GEOGRAPHICALNAMES.NAMES', format: 'image/png', least: 170, top: 18, over: true };
 const PLAN = { layer: 'GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', format: 'image/png', least: 180, top: 18 };
-const STYLES = { photo: [PHOTO, NAMES], plan: [PLAN] }, STORE = 'kairo:carte';
-let style = 'photo';
-try { if (localStorage.getItem(STORE) === 'plan') style = 'plan'; } catch { /* la photo par défaut */ }
+const STYLES = { photo: [PHOTO, NAMES], plan: [PLAN] }, STORE = 'kairo:fond';
+let style = 'plan';
+try { if (localStorage.getItem(STORE) === 'photo') style = 'photo'; } catch { /* le plan par défaut */ }
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const OPEN = svg('M14 5h5v5M10 19H5v-5M19 5l-6 6M5 19l6-6'), FIT = svg('M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4M10 12h4M12 10v4');
 const LAYERS = svg('m12 4 8.5 4.500L12 13 3.500 8.500zM4 12.500l8 4.200 8-4.200M4 16.300l8 4.200 8-4.200');
@@ -24,12 +25,16 @@ export function showMap(box, parts, names) {
   const first = lines[0].path[0], last = lines.at(-1).path.at(-1);
   const labels = [[first, names[0]], ...rides.slice(1).map(p => [p.path[0], p.from]), [last, names[1]]];
   box.innerHTML = `<div class="tiles"></div><svg aria-hidden="true"></svg><div class="map-names">${labels.map(l => `<b>${esc(l[1])}</b>`).join('')}</div>
-    <div class="map-tools"><button type="button" class="map-size" aria-label="Agrandir la carte">${OPEN}</button><button type="button" class="map-in" aria-label="Zoomer">${ICON.plus}</button><button type="button" class="map-out" aria-label="Dézoomer">${ICON.minus}</button><button type="button" class="map-fit" aria-label="Voir tout le trajet">${FIT}</button><button type="button" class="map-style">${LAYERS}</button></div><small>© IGN</small>`;
+    <div class="map-tools"><button type="button" class="map-size" aria-label="Agrandir la carte">${OPEN}</button><button type="button" class="map-in" aria-label="Zoomer">${ICON.plus}</button><button type="button" class="map-out" aria-label="Dézoomer">${ICON.minus}</button><button type="button" class="map-fit" aria-label="Voir tout le trajet">${FIT}</button><button type="button" class="map-style">${LAYERS}</button></div><small></small>`;
   const ground = box.querySelector('.tiles'), art = box.querySelector('svg'), tags = [...box.querySelectorAll('.map-names b')];
-  let layers = []; // les fonds affichés, chacun avec ses tuiles
-  function dress() {
-    layers = STYLES[style].map(kind => ({ kind, tiles: new Map(), el: Object.assign(document.createElement('div'), { className: kind.over ? 'over' : '' }) }));
+  let layers = [], plan = null; // les fonds affichés, chacun avec ses tuiles ; plan : le fond dessiné
+  // Sans réponse du plan clair, celui de l'IGN le remplace.
+  function dress(spare = false) {
+    const drawn = style === 'plan' && !spare;
+    layers = (drawn ? [] : STYLES[style]).map(kind => ({ kind, tiles: new Map(), el: Object.assign(document.createElement('div'), { className: kind.over ? 'over' : '' }) }));
     ground.replaceChildren(...layers.map(l => l.el));
+    plan = drawn ? createPlan(ground, () => { dress(true); soon(); }) : null;
+    box.querySelector('small').textContent = drawn ? CREDIT : '© IGN';
     box.classList.toggle('plan', style === 'plan');
     box.querySelector('.map-style').setAttribute('aria-label', style === 'plan' ? 'Afficher la photo aérienne' : 'Afficher le plan');
   }
@@ -76,11 +81,12 @@ export function showMap(box, parts, names) {
     if (!box.isConnected) return;
     const left = cx * scale - w / 2, top = cy * scale - h / 2;
     for (const l of layers) lay(l, left, top);
+    plan?.place(cx, cy, scale, w, h);
     const at = ([x, y]) => [(x * scale - left).toFixed(1), (y * scale - top).toFixed(1)], d = p => `M${p.path.map(q => at(q).join(' ')).join('L')}`;
     const dot = (p, cls) => { const [x, y] = at(p); return `<circle class="${cls}" cx="${x}" cy="${y}" r="${cls ? 7 : 4.5}"/>`; };
     art.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    art.innerHTML = lines.map(p => `<path class="shade" d="${d(p)}"/>`).join('') + feet.map(p => `<path class="foot" d="${d(p)}"/>`).join('') + rides.map(p => `<path class="edge" d="${d(p)}"/>`).join('') + rides.map(p => `<path style="stroke:${p.color}" d="${d(p)}"/>`).join('') + rides.flatMap(p => [dot(p.path[0], ''), dot(p.path.at(-1), '')]).join('') + dot(first, 'start') + dot(last, 'end');
-    if (wide()) tags.forEach((tag, i) => { const [px, y] = at(labels[i][0]), half = tag.offsetWidth / 2 + 8, x = px < 0 || px > w ? px : Math.min(w - half, Math.max(half, px)); tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -170%)`; });
+    art.innerHTML = lines.map(p => `<path class="shade" d="${d(p)}"/>`).join('') + feet.map(p => `<path class="foot" d="${d(p)}"/>`).join('') + rides.map(p => `<path class="edge" d="${d(p)}"/>`).join('') + rides.map(p => `<path style="stroke:${p.color}" d="${d(p)}"/>`).join('') + rides.flatMap(p => [p.path[0], p.path.at(-1)]).filter(q => ![first, last].some(e => Math.hypot(e[0] - q[0], e[1] - q[1]) * scale < 16)).map(q => dot(q, '')).join('') + dot(first, 'start') + `<g transform="translate(${at(last).join(' ')})"><path class="pin" d="M0 1C-2.500-9-11-12-11-21a11 11 0 0 1 22 0C11-12 2.500-9 0 1z"/><circle class="eye" cy="-21" r="4"/></g>`;
+    if (wide()) tags.forEach((tag, i) => { const [px, y] = at(labels[i][0]), half = tag.offsetWidth / 2 + 8, x = px < 0 || px > w ? px : Math.min(w - half, Math.max(half, px)); tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${i === labels.length - 1 ? '-68px' : '-170%'})`; });
   }
   const soon = () => { frame ||= requestAnimationFrame(paint); };
 

@@ -24,7 +24,7 @@ export function openMenu({ area = '' } = {}) {
   menu = document.createElement('div');
   menu.className = 'plus';
   menu.innerHTML = `<div class="plus-menu" role="menu" aria-label="Créer">${into ? `<p>Dans « ${esc(into)} »</p>` : ''}
-    ${item('task', 'check', 'Tâche', 'Une chose à faire')}${inProject ? item('section', 'steps', 'Section', 'Pour ranger ce projet') : ''}${item('project', 'folder', 'Projet', 'Une liste de tâches')}${area ? '' : item('area', 'area', 'Domaine', 'Pour regrouper des projets')}
+    ${item('task', 'check', 'Tâche', 'Une chose à faire')}${inProject ? item('section', 'steps', 'Section', 'Pour ranger ce projet') : ''}${item('project', 'folder', 'Projet', 'Une liste de tâches')}${area ? '' : item('area', 'area', 'Domaine', 'Pour regrouper des projets') + item('shop', 'basket', 'Mode courses', 'Ta liste en grand, à cocher')}
     <p class="tip">Tu peux aussi faire glisser + où tu veux</p></div>`;
   document.body.append(menu);
   document.body.classList.add('adding');

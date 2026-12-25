@@ -1,4 +1,4 @@
-// Le mode courses : la liste du quotidien en plein écran, à cocher d'une main. Ce qui est pris descend en bas.
+// Le mode courses, ouvert depuis le bouton + : la liste du quotidien en plein écran, à cocher d'une main. Ce qui est pris descend en bas.
 import * as L from './logic.js';
 import { app, $, esc, save, ICON } from './store.js';
 import { calm, EASE } from './motion.js';
@@ -86,4 +86,4 @@ $('#sheet').addEventListener('close', () => {
 });
 
 // open : affiche la feuille.
-export const SHOP_ACTIONS = open => ({ shop: el => { home = el.dataset.id; open(); count(); awake(); }, 'shop-tick': tick, 'shop-add': add });
+export const SHOP_ACTIONS = open => ({ shop: id => { home = id; open(); count(); awake(); }, 'shop-tick': tick, 'shop-add': add });

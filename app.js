@@ -270,6 +270,7 @@ initPlus({
   project: area => openPlace({ type: 'project', area: area || areaHere() }),
   area: () => openPlace({ type: 'area' }),
   section: () => ACTIONS['new-section'](),
+  shop: () => ACTIONS.shop(app.state.areas.find(L.isDaily)?.id ?? ''),
   drop: t => {
     if (t.kind === 'area') return openMenu({ area: t.id });
     if (t.kind) return addIn(t.id);
