@@ -37,9 +37,19 @@ export function createHero() {
   const canvas = document.createElement('canvas');
   canvas.className = 'art';
   canvas.setAttribute('aria-hidden', 'true');
-  const gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
-  // Sans WebGL, le dégradé CSS de .hero suffit.
-  if (!gl) return { canvas, draw() {}, flow() {}, tone() {} };
+  let gl = null, asked = false, drawn = '';
+  // Le décor se prépare après le premier affichage, pour ne pas retarder l'ouverture. Sans WebGL, le dégradé CSS de .hero suffit.
+  const prepare = () => {
+    if (asked) return;
+    asked = true;
+    requestAnimationFrame(() => setTimeout(() => {
+      gl = canvas.getContext('webgl', { preserveDrawingBuffer: true, antialias: false });
+      if (!gl) return;
+      setup();
+      draw();
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) canvas.animate([{ opacity: 0 }, { opacity: 1 }], 350);
+    }));
+  };
 
   let size, time, one, two, tones = null;
   const setup = () => {
@@ -61,13 +71,16 @@ export function createHero() {
     time = gl.getUniformLocation(program, 't');
     [one, two] = ['one', 'two'].map(name => gl.getUniformLocation(program, name));
   };
-  setup();
 
   let phase = 0.6, frame = 0;
   const draw = () => {
+    if (!gl) return prepare();
     const ratio = Math.min(devicePixelRatio || 1, 2);
     const w = Math.round(canvas.clientWidth * ratio), h = Math.round(canvas.clientHeight * ratio);
     if (!w || !h || gl.isContextLost()) return;
+    const now = [w, h, phase, tones].join(); // déjà dessiné à l'identique : rien à refaire
+    if (now === drawn) return;
+    drawn = now;
     if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
     gl.viewport(0, 0, w, h);
     gl.uniform2f(size, w, h);
@@ -89,7 +102,7 @@ export function createHero() {
     frame = requestAnimationFrame(step);
   };
   canvas.addEventListener('webglcontextlost', e => e.preventDefault());
-  canvas.addEventListener('webglcontextrestored', () => { setup(); draw(); });
+  canvas.addEventListener('webglcontextrestored', () => { drawn = ''; setup(); draw(); });
   new ResizeObserver(draw).observe(canvas);
   const tone = colors => { tones = colors?.map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255)) ?? null; };
   return { canvas, draw, flow, tone };

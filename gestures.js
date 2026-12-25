@@ -188,5 +188,7 @@ function land({ item, slot, home, others, base, cy, grab, into }, ok) {
   }
 }
 // Pendant un déplacement, la page ne défile pas sous le doigt et le menu du téléphone ne s'ouvre pas.
-view.addEventListener('touchmove', e => { if (g?.kind === 'lift') e.preventDefault(); }, { passive: false });
+// Seulement sur les listes à déplacer : ailleurs, le téléphone défile sans attendre notre réponse.
+const still = e => { if (g?.kind === 'lift') e.preventDefault(); };
+export const holdLists = () => { for (const ul of view.querySelectorAll('[data-sort]')) ul.addEventListener('touchmove', still, { passive: false }); };
 view.addEventListener('contextmenu', e => { if (e.target.closest('[data-sort] > [data-id]') && matchMedia('(pointer: coarse)').matches) e.preventDefault(); });

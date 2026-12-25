@@ -12,14 +12,14 @@ import { SHEET_ACTIONS, openMorning, openEvening, addHere, editItem, openWelcome
 import { viewHealth, placeAvatar, retryAvatar, choose, current, unpick, light, waiting } from './health.js';
 import { createHero } from './hero.js';
 import { THEMES, createFlurry } from './feast.js';
-import { initGestures, busy as gesturing } from './gestures.js';
+import { initGestures, holdLists, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
 import { calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
 
 const flurry = createFlurry(), hero = createHero(), busy = () => gesturing() || adding();
 const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, health: viewHealth, routines: viewRoutines, settings: viewSettings };
 const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['health', 'Santé'], ['settings', 'Réglages']];
-let shown = ''; // écran affiché
+let shown = '', html = ''; // écran affiché, et son contenu
 
 // L'accueil prend les couleurs de la fête du jour, et les rend ailleurs.
 function dress(slot, fresh) {
@@ -39,9 +39,11 @@ function dress(slot, fresh) {
   flurry.show(id, fresh);
 }
 
+let menu = '';
 app.render = function render() {
   const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
-  $('#nav').innerHTML = `<b class="logo">Kairo</b>${TABS.map(link).join('')}`;
+  const nav = `<b class="logo">Kairo</b>${TABS.map(link).join('')}`;
+  if (nav !== menu) $('#nav').innerHTML = menu = nav;
   $('#fab').hidden = app.tab !== 'tasks' || app.list === 'done' || editing();
 
   // On garde le focus clavier et les sections dépliées d'un rendu à l'autre.
@@ -54,8 +56,9 @@ app.render = function render() {
   const screen = `${app.tab}/${app.list}`, fresh = screen !== shown, before = fresh ? null : capture();
   shown = screen;
   if (fresh) unpick();
-  $('#view').innerHTML = VIEWS[app.tab]();
-  if (app.tab === 'calendar' && fitCalendar()) $('#view').innerHTML = VIEWS.calendar();
+  $('#view').innerHTML = html = VIEWS[app.tab]();
+  if (app.tab === 'calendar' && fitCalendar()) $('#view').innerHTML = html = VIEWS.calendar();
+  holdLists();
   for (const d of document.querySelectorAll('#view details')) d.open = opened.includes(d.dataset.keep);
   // Une saisie en cours survit au rendu ; les jauges glissent de l'ancien niveau au nouveau.
   const field = typing?.id && document.getElementById(typing.id);
@@ -80,6 +83,12 @@ app.render = function render() {
   turnBoard(fresh);
   refreshSheet();
 };
+
+// Mise à jour en arrière-plan (horloge, météo, trains, agenda) : on ne redessine que si quelque chose a changé.
+function refresh() {
+  if (app.tab !== 'health' && VIEWS[app.tab]() === html) return refreshSheet();
+  app.render();
+}
 
 app.onSave = function updateBadge() {
   if (!('setAppBadge' in navigator)) return;
@@ -279,7 +288,7 @@ async function syncAgenda() {
   if (!agenda.agendaKey() || Date.now() - lastSync < 5 * 60000) return;
   lastSync = Date.now();
   await agenda.sync(app.today);
-  if (!busy() && !editing()) app.render();
+  if (!busy() && !editing()) refresh();
   if (agenda.isStale()) app.readAgenda(false);
 }
 // Demande à GitHub de relire Proton, puis attend la nouvelle copie. asked : l'utilisateur l'a demandé, on lui répond.
@@ -301,7 +310,7 @@ app.readAgenda = async function readAgenda(asked) {
 
 async function syncWeather() {
   if (!await refreshWeather(app.state.place)) return;
-  if (app.tab === 'today' && !busy()) app.render(); else refreshSheet();
+  if (app.tab === 'today' && !busy()) refresh(); else refreshSheet();
 }
 
 // La fenêtre du soir s'ouvre d'elle-même, sans jamais couper une saisie.
@@ -330,7 +339,7 @@ function tick() {
   const isDue = at => at && at <= time && at > lastMinute && at >= since;
   const due = [...L.occurrences(app.state, day, day).filter(o => !o.done && !o.skipped), ...agenda.eventsOn(day)].filter(o => isDue(o.time));
   lastMinute = time;
-  if (app.tab === 'today' && !busy() && !$('#sheet').open) app.render();
+  if (app.tab === 'today' && !busy() && !$('#sheet').open) refresh();
   syncAgenda();
   syncWeather();
   syncTrains();
@@ -345,7 +354,7 @@ function tick() {
 async function syncTrains(force) {
   const seen = () => app.tab === 'today' && !document.hidden;
   if (!seen() || app.state.hide['home:rer']) return;
-  if (await refreshTrains(force === true) && seen() && !busy() && !document.activeElement?.matches('#view input')) app.render();
+  if (await refreshTrains(force === true) && seen() && !busy() && !document.activeElement?.matches('#view input')) refresh();
 }
 document.addEventListener('visibilitychange', () => { if (document.hidden) return keepEdit(); tick(); if (app.tab === 'health' && waiting() && !document.querySelector('dialog[open]')) { choose('steps'); app.render(); } });
 setInterval(tick, 15000);
@@ -361,7 +370,26 @@ app.render();
 arrive();
 app.onSave();
 if (!app.state.ready) openWelcome();
-loaded.then(() => { if (!editing() && !$('#sheet').open) { shown = ''; app.render(); } setTimeout(tonight, 700); return syncAgenda(); });
+loaded.then(() => { if (!editing() && !$('#sheet').open && VIEWS[app.tab]() !== html) { shown = ''; app.render(); } setTimeout(tonight, 700); return syncAgenda(); });
 syncWeather();
 syncTrains();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) renew(navigator.serviceWorker);
+
+// Une nouvelle version se télécharge pendant que l'ancienne s'affiche, puis prend sa place : tout de suite si Kairo vient
+// de s'ouvrir, sinon au prochain retour dans l'application. Jamais pendant une saisie.
+function renew(sw) {
+  const had = !!sw.controller, opened = performance.now();
+  let ready = false, checked = Date.now();
+  const swap = () => {
+    if (!ready || busy() || editing() || waiting() || document.querySelector('dialog[open]') || document.activeElement?.matches('input, textarea, select')) return;
+    try { sessionStorage.setItem('kairo:new', '1'); } catch { /* pas de message, tant pis */ }
+    location.reload();
+  };
+  sw.addEventListener('controllerchange', () => { ready = had; if (performance.now() - opened < 10000 && app.tab === 'today') swap(); });
+  sw.register('sw.js').then(reg => document.addEventListener('visibilitychange', () => {
+    if (document.hidden) return;
+    if (ready) return swap();
+    if (Date.now() - checked > 30 * 60000) { checked = Date.now(); reg.update().catch(() => {}); }
+  })).catch(() => {});
+  try { if (sessionStorage.getItem('kairo:new')) { sessionStorage.removeItem('kairo:new'); toast('Kairo est à jour'); } } catch { /* stockage indisponible */ }
+}

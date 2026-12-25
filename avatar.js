@@ -75,10 +75,12 @@ export async function createAvatar(calm) {
   canvas.addEventListener('keydown', e => { const by = { ArrowLeft: -.3, ArrowRight: .3 }[e.key]; if (by) { turn += by; e.preventDefault(); } });
 
   // La place libre sous l'anneau sert à descendre le bonhomme ; renvoie de combien, en pixels.
-  let low = 0;
+  let low = 0, wide = 0, high = 0;
   function fit() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
+    if (w === wide && h === high) return renderer.render(scene, camera);
+    [wide, high] = [w, h];
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.position.set(0, 1.3, Math.max(4.75, 1.42 / (2 * Math.tan(13 * Math.PI / 180) * camera.aspect) + .5));
@@ -95,6 +97,8 @@ export async function createAvatar(calm) {
 
   function frame(now) {
     if (!canvas.isConnected || document.hidden) return stop();
+    // Une feuille est ouverte par-dessus : le bonhomme attend, elle glisse mieux.
+    if (!canvas.closest('dialog') && document.querySelector('dialog[open]')) { last = now; return; }
     const dt = Math.min(.05, (now - last) / 1000), still = calm.matches;
     last = now;
     if (finger === null) { turn += spin; spin = still ? 0 : spin * .94; }
@@ -115,6 +119,7 @@ export async function createAvatar(calm) {
     renderer.setAnimationLoop(frame);
   }
   document.addEventListener('visibilitychange', start);
+  await renderer.compileAsync?.(scene, camera).catch(() => {}); // sans figer l'écran
 
   return {
     canvas, start,
