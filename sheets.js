@@ -7,6 +7,7 @@ import { THEMES, nextFeasts } from './feast.js';
 import * as T from './train.js';
 import { tripView, paintTrip, wakeTrip, freshTrip, TRIP_ACTIONS } from './trip.js';
 import * as S from './health.js';
+import { shopView, paintShop, SHOP_ACTIONS } from './shop.js';
 import { eventRow, linkChips } from './parts.js';
 import { homeOptions, everyOptions } from './tasks.js';
 import { calm, EASE } from './motion.js';
@@ -22,6 +23,7 @@ function openSheet(html, redraw = null, popup = false) {
   const toastEl = $('#toast');
   document.body.append(toastEl);
   sheet.innerHTML = html;
+  sheet.classList.toggle('shop', !!$('#shop')); // plein écran
   if (!sheet.open) sheet.showModal(); else sheet.append(toastEl);
   sheet.scrollTop = scroll;
 }
@@ -683,7 +685,7 @@ export const SHEET_ACTIONS = {
   display: openDisplay, calendars: openCalendars,
   'health-more': () => ({ nights: openNight, weights: openWeight, water: openWater }[S.current()] ?? openSteps)(), night: openNight, 'night-drop': el => dropNight(el.dataset.day), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
   'steps-guide': openStepsGuide, 'steps-paste': pasteSteps, 'steps-update': () => (/iPhone|iPad/.test(navigator.userAgent) ? S.runShortcut() : pasteSteps()),
-  water: openWater, weather: openWeather, trains: openTrains, trip: () => openTrip(), ...TRIP_ACTIONS(() => openTrip(false)), 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
+  water: openWater, weather: openWeather, trains: openTrains, trip: () => openTrip(), ...SHOP_ACTIONS(() => openSheet(shopView(sheetHead), paintShop)), ...TRIP_ACTIONS(() => openTrip(false)), 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
   'cal-color': el => { palette = palette === el.dataset.id ? '' : el.dataset.id; openAgenda(); },
   'cal-pick': el => { palette = ''; agenda.setPref(el.dataset.id, { color: el.dataset.color }, app.today); app.render(); openAgenda(); },

@@ -1,13 +1,20 @@
 // La carte d'un trajet : on la déplace au doigt, on zoome à deux doigts ou d'un double appui, on l'ouvre en grand.
-// Fond de carte : Plan IGN, sans compte.
+// Fonds de carte de l'IGN, sans compte : la photo aérienne avec le nom des villes, ou le plan.
 import { esc, ICON } from './store.js';
 import { calm } from './motion.js';
 
-const TILE = 180, MAX = TILE * 2 ** 18, MIN = TILE * 2 ** 7; // taille minimale d'une tuile à l'écran, pour des noms lisibles et une image nette
+const MAX = 180 * 2 ** 18, MIN = 180 * 2 ** 7;
+// least : taille minimale d'une tuile à l'écran. Petite pour une photo nette, plus grande pour des noms lisibles.
+const PHOTO = { layer: 'ORTHOIMAGERY.ORTHOPHOTOS', format: 'image/jpeg', least: 128, top: 19 }, NAMES = { layer: 'GEOGRAPHICALNAMES.NAMES', format: 'image/png', least: 170, top: 18, over: true };
+const PLAN = { layer: 'GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2', format: 'image/png', least: 180, top: 18 };
+const STYLES = { photo: [PHOTO, NAMES], plan: [PLAN] }, STORE = 'kairo:carte';
+let style = 'photo';
+try { if (localStorage.getItem(STORE) === 'plan') style = 'plan'; } catch { /* la photo par défaut */ }
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
 const OPEN = svg('M14 5h5v5M10 19H5v-5M19 5l-6 6M5 19l6-6'), FIT = svg('M5 9V5h4M15 5h4v4M19 15v4h-4M9 19H5v-4M10 12h4M12 10v4');
+const LAYERS = svg('m12 4 8.5 4.500L12 13 3.500 8.500zM4 12.500l8 4.200 8-4.200M4 16.300l8 4.200 8-4.200');
 const world = ([lon, lat]) => { const s = Math.sin(lat * Math.PI / 180); return [lon / 360 + .5, .5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
-const tile = (z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&FORMAT=image/png&TILEMATRIX=${z}&TILECOL=${x}&TILEROW=${y}`;
+const tile = ({ layer, format }, z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${format}&TILEMATRIX=${z}&TILECOL=${x}&TILEROW=${y}`;
 
 // names : le départ et l'arrivée, écrits sur la carte ouverte en grand.
 export function showMap(box, parts, names) {
@@ -17,14 +24,21 @@ export function showMap(box, parts, names) {
   const first = lines[0].path[0], last = lines.at(-1).path.at(-1);
   const labels = [[first, names[0]], ...rides.slice(1).map(p => [p.path[0], p.from]), [last, names[1]]];
   box.innerHTML = `<div class="tiles"></div><svg aria-hidden="true"></svg><div class="map-names">${labels.map(l => `<b>${esc(l[1])}</b>`).join('')}</div>
-    <div class="map-tools"><button type="button" class="map-size" aria-label="Agrandir la carte">${OPEN}</button><button type="button" class="map-in" aria-label="Zoomer">${ICON.plus}</button><button type="button" class="map-out" aria-label="Dézoomer">${ICON.minus}</button><button type="button" class="map-fit" aria-label="Voir tout le trajet">${FIT}</button></div><small>© IGN</small>`;
-  const ground = box.querySelector('.tiles'), art = box.querySelector('svg'), tags = [...box.querySelectorAll('.map-names b')], tiles = new Map();
+    <div class="map-tools"><button type="button" class="map-size" aria-label="Agrandir la carte">${OPEN}</button><button type="button" class="map-in" aria-label="Zoomer">${ICON.plus}</button><button type="button" class="map-out" aria-label="Dézoomer">${ICON.minus}</button><button type="button" class="map-fit" aria-label="Voir tout le trajet">${FIT}</button><button type="button" class="map-style">${LAYERS}</button></div><small>© IGN</small>`;
+  const ground = box.querySelector('.tiles'), art = box.querySelector('svg'), tags = [...box.querySelectorAll('.map-names b')];
+  let layers = []; // les fonds affichés, chacun avec ses tuiles
+  function dress() {
+    layers = STYLES[style].map(kind => ({ kind, tiles: new Map(), el: Object.assign(document.createElement('div'), { className: kind.over ? 'over' : '' }) }));
+    ground.replaceChildren(...layers.map(l => l.el));
+    box.classList.toggle('plan', style === 'plan');
+    box.querySelector('.map-style').setAttribute('aria-label', style === 'plan' ? 'Afficher la photo aérienne' : 'Afficher le plan');
+  }
   let w = 0, h = 0, scale = 1, cx = 0, cy = 0, frame = 0, glide = 0;
 
   const clamp = s => Math.min(MAX, Math.max(MIN, s));
   function fit() {
     const xs = all.map(p => p[0]), ys = all.map(p => p[1]), [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], edge = wide() ? 110 : 56;
-    scale = clamp(Math.min((w - edge) / Math.max(x1 - x0, 1e-9), (h - edge * (wide() ? 2 : 1)) / Math.max(y1 - y0, 1e-9), TILE * 2 ** 16));
+    scale = clamp(Math.min((w - edge) / Math.max(x1 - x0, 1e-9), (h - edge * (wide() ? 2 : 1)) / Math.max(y1 - y0, 1e-9), 180 * 2 ** 16));
     [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
   }
   const wide = () => box.classList.contains('wide');
@@ -36,10 +50,8 @@ export function showMap(box, parts, names) {
     scale = next;
     soon();
   }
-  function paint() {
-    frame = 0;
-    if (!box.isConnected) return;
-    const z = Math.floor(Math.log2(scale / TILE)), left = cx * scale - w / 2, top = cy * scale - h / 2, need = new Set(), size = scale / 2 ** z;
+  function lay({ kind, tiles, el }, left, top) {
+    const z = Math.min(kind.top, Math.floor(Math.log2(scale / kind.least))), need = new Set(), size = scale / 2 ** z;
     for (let x = Math.floor(left / size); x * size < left + w; x++) for (let y = Math.floor(top / size); y * size < top + h; y++) {
       if (y < 0 || y >= 2 ** z) continue;
       const id = `${z}/${x}/${y}`;
@@ -47,9 +59,9 @@ export function showMap(box, parts, names) {
       if (tiles.has(id)) continue;
       const img = new Image();
       Object.assign(img, { alt: '', draggable: false, referrerPolicy: 'no-referrer', onload: () => { img.ready = true; soon(); }, onerror: () => { img.ready = true; img.hidden = true; soon(); } });
-      Object.assign(img, { z, col: x, row: y, src: tile(z, x, y) });
+      Object.assign(img, { z, col: x, row: y, src: tile(kind, z, x, y) });
       tiles.set(id, img);
-      ground.append(img);
+      el.append(img);
     }
     // Les tuiles du zoom précédent restent dessous tant que les nouvelles arrivent.
     const full = [...need].every(id => tiles.get(id).ready);
@@ -58,11 +70,17 @@ export function showMap(box, parts, names) {
       const s = scale / 2 ** img.z;
       img.style.cssText = `width:${(s + .6).toFixed(1)}px;height:${(s + .6).toFixed(1)}px;transform:translate(${(img.col * s - left).toFixed(1)}px,${(img.row * s - top).toFixed(1)}px);z-index:${img.z === z ? 1 : 0}`;
     }
+  }
+  function paint() {
+    frame = 0;
+    if (!box.isConnected) return;
+    const left = cx * scale - w / 2, top = cy * scale - h / 2;
+    for (const l of layers) lay(l, left, top);
     const at = ([x, y]) => [(x * scale - left).toFixed(1), (y * scale - top).toFixed(1)], d = p => `M${p.path.map(q => at(q).join(' ')).join('L')}`;
     const dot = (p, cls) => { const [x, y] = at(p); return `<circle class="${cls}" cx="${x}" cy="${y}" r="${cls ? 7 : 4.5}"/>`; };
     art.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    art.innerHTML = feet.map(p => `<path class="foot" d="${d(p)}"/>`).join('') + rides.map(p => `<path class="edge" d="${d(p)}"/>`).join('') + rides.map(p => `<path style="stroke:${p.color}" d="${d(p)}"/>`).join('') + rides.flatMap(p => [dot(p.path[0], ''), dot(p.path.at(-1), '')]).join('') + dot(first, 'start') + dot(last, 'end');
-    if (wide()) tags.forEach((tag, i) => { const [x, y] = at(labels[i][0]); tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -170%)`; });
+    art.innerHTML = lines.map(p => `<path class="shade" d="${d(p)}"/>`).join('') + feet.map(p => `<path class="foot" d="${d(p)}"/>`).join('') + rides.map(p => `<path class="edge" d="${d(p)}"/>`).join('') + rides.map(p => `<path style="stroke:${p.color}" d="${d(p)}"/>`).join('') + rides.flatMap(p => [dot(p.path[0], ''), dot(p.path.at(-1), '')]).join('') + dot(first, 'start') + dot(last, 'end');
+    if (wide()) tags.forEach((tag, i) => { const [px, y] = at(labels[i][0]), half = tag.offsetWidth / 2 + 8, x = px < 0 || px > w ? px : Math.min(w - half, Math.max(half, px)); tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -170%)`; });
   }
   const soon = () => { frame ||= requestAnimationFrame(paint); };
 
@@ -119,6 +137,12 @@ export function showMap(box, parts, names) {
   on('.map-in', () => zoom(scale * 2));
   on('.map-out', () => zoom(scale / 2));
   on('.map-fit', () => { fit(); soon(); });
+  on('.map-style', () => {
+    style = style === 'plan' ? 'photo' : 'plan';
+    try { localStorage.setItem(STORE, style); } catch { /* choix gardé jusqu'à la fermeture */ }
+    dress();
+    paint();
+  });
   on('.map-size', e => {
     const big = box.classList.toggle('wide');
     e.currentTarget.innerHTML = big ? ICON.close : OPEN;
@@ -128,6 +152,7 @@ export function showMap(box, parts, names) {
     paint();
   });
   const measure = () => { [w, h] = [box.clientWidth, box.clientHeight]; };
+  dress();
   measure();
   fit();
   paint();

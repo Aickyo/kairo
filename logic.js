@@ -296,6 +296,23 @@ export function toggle(state, kind, id, key, day, now) {
   if (checks[key]) delete checks[key]; else checks[key] = now.getTime();
 }
 
+// Le mode courses : tout ce qui reste dans un domaine et ses projets, étapes comprises, puis ce qui vient d'être pris.
+// Une tâche prévue pour plus tard attend son jour.
+export function shopList(state, home, today) {
+  const todo = [], done = [];
+  for (const place of [{ id: home, title: '' }, ...state.projects.filter(p => p.area === home)]) {
+    for (const t of state.tasks.filter(x => x.home === place.id)) {
+      const item = { key: t.id, id: t.id, step: null, title: t.title, group: place.title, done: !!t.doneOn };
+      if (t.doneOn) { if (t.doneOn === today) done.push(item); continue; }
+      if (t.date > today) continue;
+      todo.push(item);
+      (t.checks ?? []).forEach((c, step) => (c.done ? done : todo).push({ ...item, key: `${t.id}/${c.id}`, step, title: c.title, done: !!c.done }));
+    }
+  }
+  return { todo, done };
+}
+export const isDaily = area => area.id === 'd-perso' || /quotidien/i.test(area.title);
+
 // « Pas aujourd'hui » : la case sort du compte du jour et la série n'est pas cassée.
 export function skip(state, key, day) {
   delete state.done[day]?.[key];

@@ -108,7 +108,7 @@ async function choose(place, reopen) {
   turn++;
   const input = $(`#trip-${which}`);
   if (input) { input.value = place.name; input.blur(); }
-  if (!trip[which === 'from' ? 'to' : 'from']) { const other = which === 'from' ? 'to' : 'from'; $(`#trip-${other}`)?.focus(); return type(other); }
+  if (!trip[which === 'from' ? 'to' : 'from']) { return type(which === 'from' ? 'to' : 'from'); }
   search();
 }
 
@@ -124,7 +124,6 @@ function go(id, reopen) {
   side = '';
   reopen();
   if (trip.to) return search();
-  $('#trip-to').focus();
   type('to');
 }
 // Depuis les réglages : on enregistre et on y revient, sans chercher de trajet.
@@ -194,7 +193,7 @@ export function paintTrip(slid = 0) {
 // À l'ouverture : un trajet cherché il y a plus d'une minute est relu.
 export function wakeTrip() {
   if (!hasKey()) return;
-  if (!trip.to) { $('#trip-to').focus(); return type('to'); }
+  if (!trip.to) return type('to'); // les lieux récents, sans ouvrir le clavier
   if (trip.when === 'now' && Date.now() - trip.read > 60000) search();
 }
 export const freshTrip = () => { naming = ''; side = ''; };

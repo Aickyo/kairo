@@ -122,6 +122,7 @@ function viewList() {
   const hollow = id === 'done' ? 'Rien de terminé pour le moment.' : 'Touche + pour ajouter une tâche.';
   return `${barTop({ data: 'data-act="back"', label: esc(from) }, name, smart ? '' : round('edit-place', area ? 'Options du domaine' : 'Options du projet', 'more'))}
     <h1 class="list-title">${icon}<span>${name}</span></h1>
+    ${area && L.isDaily(area) ? `<button type="button" class="shop-open" data-act="shop" data-id="${esc(id)}">${ICON.basket}Mode courses</button>` : ''}
     ${home?.note ? `<textarea id="place-note-${esc(id)}" class="place-note" data-place-note="${esc(id)}" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(home.note)}</textarea>` : ''}
     ${projects.length ? heading('Projets') : ''}${projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(id)}">${projects.map(projectRow).join('')}</ul>` : ''}
     ${projects.length && (tasks.length || edit) ? heading('Tâches') : ''}${body}${empty ? `<p class="hollow">${hollow}</p>` : ''}
