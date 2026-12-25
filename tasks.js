@@ -143,6 +143,10 @@ export function homeOptions(value) {
     ${loose.length ? `<optgroup label="Projets">${loose.map(p => project(p)).join('')}</optgroup>` : ''}`;
 }
 
+// Des choix simples ; le reste s'écrit dans le titre (« tous les 10 jours »).
+const EVERY = ['1 day', '2 day', '3 day', '1 week', '2 week', '3 week', '1 month', '2 month', '3 month', '6 month', '1 year'];
+export const everyOptions = value => ['', ...EVERY, ...(value && !EVERY.includes(value) ? [value] : [])].map(v => `<option value="${v}"${v === (value || '') ? ' selected' : ''}>${v ? `Revient ${L.everyLabel(v)} après` : 'Ne revient pas'}</option>`).join('');
+
 function card() {
   const d = edit, { today } = app, tomorrow = L.addDays(today, 1);
   const tool = (act, icon, label, on) => `<button type="button" class="tool${on ? ' on' : ''}" data-act="${act}" aria-label="${label}" aria-pressed="${!!on}">${ICON[icon]}</button>`;
@@ -154,8 +158,9 @@ function card() {
     ${d.checks.length ? `<ul class="edit-checks">${d.checks.map((c, i) => `<li class="${c.done ? 'on' : ''}"><button type="button" class="dot" data-act="e-check" data-i="${i}" role="checkbox" aria-checked="${!!c.done}" aria-label="${esc(c.title || 'Étape')}"><i></i></button>
       <input id="e-c-${esc(c.id)}" data-check="${i}" value="${esc(c.title)}" placeholder="Étape" aria-label="Étape ${i + 1}" maxlength="200" autocomplete="off" enterkeyhint="next"><button type="button" class="dot" data-act="e-check-del" data-i="${i}" aria-label="Retirer l'étape ${i + 1}">${ICON.close}</button></li>`).join('')}</ul>` : ''}
     ${d.when ? `<div class="edit-when"><div class="chips">${day(today, "Aujourd'hui")}${day(tomorrow, 'Demain')}${day('', 'Sans date')}</div>
-      <div class="pair"><input id="e-date" type="date" value="${d.date ?? ''}" aria-label="Date"><input id="e-time" type="time" value="${d.time}" aria-label="Heure"${d.date ? '' : ' disabled'}></div></div>` : ''}
-    <div class="edit-tools">${tool('e-when', 'planned', 'Date et heure', d.date)}${d.date ? `<button type="button" class="edit-date" data-act="e-when">${esc(L.dayLabel(d.date, today))}${d.time ? ` ${d.time}` : ''}</button>` : ''}${tool('e-add-check', 'steps', 'Ajouter une étape', d.checks.length)}${tool('e-urgent', 'flag', 'Urgent', d.urgent)}
+      <div class="pair"><input id="e-date" type="date" value="${d.date ?? ''}" aria-label="Date"><input id="e-time" type="time" value="${d.time}" aria-label="Heure"${d.date ? '' : ' disabled'}></div>
+      <label class="edit-every${d.every ? ' on' : ''}">${ICON.sync}<select id="e-every" aria-label="Revient après l'avoir faite">${everyOptions(d.every)}</select></label></div>` : ''}
+    <div class="edit-tools">${tool('e-when', 'planned', 'Date, heure et répétition', d.date || d.every)}${d.date ? `<button type="button" class="edit-date" data-act="e-when">${esc(L.dayLabel(d.date, today))}${d.time ? ` ${d.time}` : ''}</button>` : ''}${tool('e-add-check', 'steps', 'Ajouter une étape', d.checks.length)}${tool('e-urgent', 'flag', 'Urgent', d.urgent)}
       <label class="tool${d.home ? ' on' : ''}">${ICON.folder}<select id="e-home" aria-label="Déplacer vers">${homeOptions(d.section ? `${d.home}#${d.section}` : d.home)}</select></label>
       <button type="button" class="edit-ok" data-act="e-done" aria-label="Terminer la saisie">${ICON.check}</button></div></li>`;
 }
@@ -163,7 +168,7 @@ function card() {
 // home et section : où la ranger ; after : la tâche sous laquelle elle se place, sinon en tête de liste.
 function blank({ home = LISTS[app.list] ? '' : app.list, section = '', after = '' } = {}) {
   const { today, list } = app;
-  return { id: '', key: L.uid(), after, at: { home, section }, title: '', note: '', checks: [], date: list === 'today' ? today : null, time: '', urgent: list === 'urgent', home, section, when: false };
+  return { id: '', key: L.uid(), after, at: { home, section }, title: '', note: '', checks: [], date: list === 'today' ? today : null, time: '', every: '', urgent: list === 'urgent', home, section, when: false };
 }
 export function openCard(id = '', at) {
   const t = app.state.tasks.find(x => x.id === id);
@@ -187,11 +192,12 @@ function store() {
     if (q && !q.days && q.times.length < 2) {
       ({ title } = q);
       if (q.urgent) d.urgent = true;
-      if (q.date || q.times[0]) { d.date = q.date ?? d.date ?? today; d.time = q.times[0] ?? ''; understood = `Ajoutée : ${L.dayLabel(d.date, today).toLowerCase()}${d.time ? ` à ${d.time}` : ''}`; }
+      if (q.every) d.every = q.every;
+      if (q.date || q.times[0]) { d.date = q.date ?? d.date ?? today; d.time = q.times[0] ?? ''; understood = `Ajoutée : ${L.dayLabel(d.date, today).toLowerCase()}${d.time ? ` à ${d.time}` : ''}${d.every ? `, puis ${L.everyLabel(d.every)} après` : ''}`; }
     }
   }
   if (!task) { task = { id: d.key, title: 'Sans titre', doneOn: null }; state.tasks.splice(state.tasks.findIndex(t => t.id === d.after) + 1, 0, task); }
-  Object.assign(task, { title: title || task.title, note: d.note.trim(), checks, date: d.date || null, time: d.date ? d.time : '', urgent: d.urgent, home: d.home, section: d.section });
+  Object.assign(task, { title: title || task.title, note: d.note.trim(), checks, date: d.date || null, time: d.date ? d.time : '', every: d.every || undefined, urgent: d.urgent, home: d.home, section: d.section });
   d.id = task.id;
   return understood;
 }
@@ -254,6 +260,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   if (!edit) return;
   if (e.target.id === 'e-date') { edit.date = e.target.value || null; edit.dated = true; app.render(); }
+  if (e.target.id === 'e-every') { edit.every = e.target.value; app.render(); }
   if (e.target.id === 'e-home') { [edit.home, edit.section = ''] = e.target.value.split('#'); app.render(); }
 });
 document.addEventListener('keydown', e => {

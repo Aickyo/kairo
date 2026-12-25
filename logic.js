@@ -119,6 +119,7 @@ export function normalize(raw) {
   const tasks = raw.tasks.filter(t => isObject(t) && t.id).map(t => ({
     id: text(t.id, 40), title: text(t.title, 200), note: text(t.note, 5000),
     date: isDay(t.date) ? t.date : null, time: isTime(t.time) ? t.time : '', doneOn: isDay(t.doneOn) ? t.doneOn : null,
+    ...(isEvery(t.every) ? { every: t.every } : {}), ...(t.next ? { next: text(t.next, 40) } : {}),
     urgent: !!t.urgent, home: homes.has(t.home) ? t.home : '', ...(t.via ? { via: true } : {}),
     ...(t.section ? { section: text(t.section, 40) } : {}), ...(Array.isArray(t.checks) ? { checks: named(t.checks).map(c => ({ id: c.id, title: c.title, done: !!c.done })) } : {}),
   }));
@@ -246,15 +247,48 @@ export function occurrences(state, day, today) {
   for (const t of state.tasks) {
     const late = day === today && t.date && t.date < today && (!t.doneOn || t.doneOn === today);
     if (t.date !== day && !late) continue;
-    list.push({ kind: 'task', id: t.id, key: t.id, title: t.title, note: t.note, time: late ? '' : t.time, done: !!t.doneOn, skipped: false, urgent: t.urgent, home: t.home, checks: t.checks, lateFrom: late ? t.date : null });
+    list.push({ kind: 'task', id: t.id, key: t.id, title: t.title, note: t.note, time: late ? '' : t.time, done: !!t.doneOn, skipped: false, urgent: t.urgent, home: t.home, checks: t.checks, every: t.every, lateFrom: late ? t.date : null });
   }
   return list.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
+}
+
+/* Une tâche qui revient : « 2 week », comptées depuis le jour où elle est faite. */
+const UNITS = { day: 'jour', week: 'semaine', month: 'mois', year: 'an' };
+export const isEvery = s => typeof s === 'string' && /^[1-9]\d{0,2} (day|week|month|year)$/.test(s);
+export function everyLabel(every) {
+  const [n, unit] = every.split(' ');
+  return `${n} ${UNITS[unit]}${n > 1 && unit !== 'month' ? 's' : ''}`;
+}
+export function addEvery(day, every) {
+  const [n, unit] = [Number(every.split(' ')[0]), every.split(' ')[1]];
+  if (unit === 'day' || unit === 'week') return addDays(day, unit === 'week' ? n * 7 : n);
+  const d = toDate(day), date = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + (unit === 'year' ? n * 12 : n));
+  // Le 31 devient le dernier jour d'un mois plus court.
+  d.setDate(Math.min(date, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return dayKey(d);
+}
+// Cochée, la suivante se crée ; décochée, elle disparaît, sauf si elle est déjà faite.
+function comeBack(state, task) {
+  if (task.doneOn && task.every && !task.next) {
+    const { doneOn, checks, ...rest } = task, id = uid();
+    task.next = id;
+    state.tasks.splice(state.tasks.indexOf(task) + 1, 0, { ...rest, id, doneOn: null, date: addEvery(doneOn, task.every), ...(checks ? { checks: checks.map(c => ({ ...c, id: uid(), done: false })) } : {}) });
+  } else if (!task.doneOn && task.next) {
+    const next = state.tasks.find(t => t.id === task.next);
+    if (next && !next.doneOn) state.tasks.splice(state.tasks.indexOf(next), 1); else delete task.every;
+    delete task.next;
+  }
 }
 
 export function toggle(state, kind, id, key, day, now) {
   if (kind === 'task') {
     const task = state.tasks.find(t => t.id === id);
-    if (task) { task.doneOn = task.doneOn ? null : dayKey(now); delete task.via; }
+    if (!task) return;
+    task.doneOn = task.doneOn ? null : dayKey(now);
+    delete task.via;
+    comeBack(state, task);
     return;
   }
   if (state.skips[day]?.[key]) { delete state.skips[day][key]; return; }
@@ -551,6 +585,11 @@ export function parseQuick(input, today) {
 
   take('urgente?', () => { out.urgent = true; });
 
+  // Revient après avoir été faite
+  const UNIT = { jour: 'day', semaine: 'week', mois: 'month', an: 'year' };
+  take('tou(?:s|tes) les (\\d{1,3}) (jour|semaine|mois|an)s?', (n, unit) => (Number(n) ? void (out.every = `${Number(n)} ${UNIT[unit.toLowerCase()]}`) : false))
+    || take('(?:tou(?:s|tes) les|chaque) (semaine|mois|an)s?', unit => { out.every = `1 ${UNIT[unit.toLowerCase()]}`; });
+
   // Répétitions
   take(`(?:tous les|chaque) ((?:${D})s?(?:(?:\\s*,\\s*|\\s+et\\s+)(?:${D})s?)*)`, list => {
     out.days = list.split(/\s*,\s*|\s+et\s+/i).map(dayIndex);
@@ -585,6 +624,8 @@ export function parseQuick(input, today) {
       || take(`(${D})(?: prochain)?`, name => setDate(addDays(today, ((dayIndex(name) - weekday(today) + 6) % 7) + 1)));
   }
 
+  if (out.every && !out.date) out.date = today;
+
   // Heures
   const addTime = (h, m) => {
     if (Number(h) > 23 || Number(m || 0) > 59) return false;
@@ -604,7 +645,7 @@ export function parseQuick(input, today) {
 
 export function quickLabel(q, today) {
   const when = q.days ? scheduleLabel({ days: q.days, slots: [] }) : dayLabel(q.date ?? today, today);
-  return [when, ...(q.times.length ? [q.times.join(', ')] : []), ...(q.urgent ? ['urgent'] : [])].join(' · ');
+  return [when, ...(q.times.length ? [q.times.join(', ')] : []), ...(q.every ? [`puis ${everyLabel(q.every)} après`] : []), ...(q.urgent ? ['urgent'] : [])].join(' · ');
 }
 
 /* ---------- Export calendrier (.ics) : c'est l'iPhone qui sonne ---------- */

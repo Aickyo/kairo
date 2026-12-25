@@ -4,10 +4,10 @@ import * as agenda from './agenda.js';
 import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } from './store.js';
 import * as W from './weather.js';
 import * as T from './train.js';
-import { tripView, paintTrip, wakeTrip, TRIP_ACTIONS } from './trip.js';
+import { tripView, paintTrip, wakeTrip, freshTrip, TRIP_ACTIONS } from './trip.js';
 import * as S from './health.js';
 import { eventRow, linkChips } from './parts.js';
-import { homeOptions } from './tasks.js';
+import { homeOptions, everyOptions } from './tasks.js';
 import { calm, EASE } from './motion.js';
 import { agendaStatus, displayToggles, stepper } from './settings.js';
 
@@ -74,7 +74,7 @@ function problem(text, target) { toast(text); $(target)?.focus(); }
 const newSlot = (time = '') => ({ id: L.uid(), time });
 
 export function openEditor(values = {}) {
-  draft = { kind: null, id: null, repeat: false, title: '', note: '', date: app.today, time: '', urgent: false, home: '', days: [...L.EVERY_DAY], slots: [newSlot('08:00')], ...values };
+  draft = { kind: null, id: null, repeat: false, title: '', note: '', date: app.today, time: '', every: '', urgent: false, home: '', days: [...L.EVERY_DAY], slots: [newSlot('08:00')], ...values };
   renderEditor();
   if (!draft.id) $('#f-title').focus();
 }
@@ -99,6 +99,7 @@ function renderEditor() {
       <div class="chips">${press(d.date === today, 'date-today', "Aujourd'hui")}${press(d.date === tomorrow, 'date-tomorrow', 'Demain')}${press(!d.date, 'date-none', 'Sans date')}</div>
       <div class="pair"><label><span>Date</span><input type="date" data-field="date" value="${d.date ?? ''}"></label>
         <label><span>Heure (facultatif)</span><input type="time" data-field="time" value="${d.time}"${d.date ? '' : ' disabled'}></label></div></div>
+    <label class="field"><span class="label">Une fois faite</span><select data-field="every">${everyOptions(d.every)}</select></label>
     <label class="field"><span class="label">Domaine ou projet</span><select data-field="home">${homeOptions(d.home)}</select></label>
     <button type="button" class="switch" data-act="urgent" role="switch" aria-checked="${d.urgent}"><span class="c-icon c-urgent">${ICON.urgent}</span>Urgent<i></i></button>`;
   const repeat = `<div class="field"><span class="label">Jours</span>
@@ -141,7 +142,7 @@ function applyUnderstood() {
   // Plusieurs horaires sans jour précisé (« matin, midi et soir ») : c'est une routine.
   if (q.days || (!q.date && q.times.length > 1)) {
     Object.assign(draft, { repeat: true, days: q.days ?? [...L.EVERY_DAY], slots: (q.times.length ? q.times : ['']).map(newSlot) });
-  } else if (q.date || q.times.length) Object.assign(draft, { repeat: false, date: q.date ?? draft.date ?? app.today, time: q.times[0] ?? '' });
+  } else if (q.date || q.times.length) Object.assign(draft, { repeat: false, date: q.date ?? draft.date ?? app.today, time: q.times[0] ?? '', every: q.every ?? draft.every });
 }
 
 function saveDraft() {
@@ -160,7 +161,7 @@ function saveDraft() {
       if (JSON.stringify([v.days, v.slots]) !== JSON.stringify([d.days, slots])) L.setSchedule(routine, d.days, slots, today);
     } else state.routines.push(L.createRoutine({ title, note, days: d.days, slots, start: today }));
   } else {
-    const values = { title, note, date: d.date || null, time: d.date ? d.time : '', urgent: d.urgent, home: d.home.split('#')[0], section: d.home.split('#')[1] ?? '' };
+    const values = { title, note, date: d.date || null, time: d.date ? d.time : '', every: d.every || undefined, urgent: d.urgent, home: d.home.split('#')[0], section: d.home.split('#')[1] ?? '' };
     const task = state.tasks.find(t => t.id === d.id);
     if (task) Object.assign(task, values); else state.tasks.push({ id: L.uid(), doneOn: null, ...values });
   }
@@ -489,7 +490,8 @@ function openWeather() {
 
 // Le trajet se redessine lui-même : la saisie en cours n'est jamais coupée.
 function openTrip(wake = true) {
-  openSheet(tripView(sheetHead('Trajet')));
+  if (wake) freshTrip();
+  openSheet(tripView(sheetHead));
   paintTrip();
   if (wake) wakeTrip();
 }

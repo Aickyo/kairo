@@ -142,6 +142,8 @@ const ACTIONS = {
     L.toggle(app.state, kind, id, key, day, new Date());
     navigator.storage?.persist?.();
     save();
+    const again = kind === 'task' && app.state.tasks.find(t => t.id === app.state.tasks.find(x => x.id === id)?.next);
+    if (again) toast(`Prochaine fois : ${L.dayLabel(again.date, app.today).toLowerCase()}`);
     // La case se remplit, puis la ligne s'en va.
     const line = el.closest('#view .row');
     if (line && !calm.matches) {
@@ -200,7 +202,7 @@ document.addEventListener('submit', e => {
   const input = $('#quick'), text = input.value.trim(), { state, today } = app;
   if (!text) return;
   const q = L.parseQuick(text, today);
-  state.tasks.push({ id: L.uid(), title: q?.title ?? text, note: '', date: q?.date ?? today, time: q?.times[0] ?? '', doneOn: null,
+  state.tasks.push({ id: L.uid(), title: q?.title ?? text, note: '', date: q?.date ?? today, time: q?.times[0] ?? '', every: q?.every, doneOn: null,
     urgent: !!q?.urgent, home: '' });
   input.value = '';
   commit();
