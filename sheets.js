@@ -275,6 +275,13 @@ function drawEvening() {
     <button type="button" class="pill full" data-act="close">Bonne nuit<i>${ICON.moon}</i></button></div>`, drawEvening, true);
 }
 
+// Le lien entre les mesures : une phrase, ou ce qu'il manque pour en trouver un.
+function linkCard() {
+  const { text, detail, left, any } = L.link(app.state, app.today);
+  if (text) return `<div class="link-card"><small>Ce que disent tes mesures</small><b>${text}</b><span>${detail}</span></div>`;
+  return any ? `<p class="week-line">${left ? `Encore ${plural(left, 'jour')} de mesures pour chercher un lien entre ton sommeil et tes pas` : 'Pas de lien net entre tes mesures pour l\'instant'}</p>` : '';
+}
+
 function openWeekReview() {
   const { state, today } = app, end = L.weekEnd(today), w = L.weekReview(state, end), tips = L.advice(state, today);
   const gap = w.previous === null || w.rate === null ? null : w.rate - w.previous;
@@ -286,6 +293,7 @@ function openWeekReview() {
     <div class="stage"></div>
     <dl class="facts"><div><dt>${w.tasksDone > 1 ? 'Tâches finies' : 'Tâche finie'}</dt><dd>${w.tasksDone}</dd></div><div><dt>Routines</dt><dd>${w.rate === null ? '–' : `${w.rate} %`}</dd></div><div><dt>Nuit moyenne</dt><dd>${w.night === null ? '–' : L.duration(w.night)}</dd></div></dl>
     <p class="week-line">Du ${short(w.from)} au ${short(end)}${gap === null ? '' : gap === 0 ? '<br>Autant de routines que la semaine d\'avant' : `<br>Routines : ${Math.abs(gap)} point${Math.abs(gap) > 1 ? 's' : ''} de ${gap > 0 ? 'plus' : 'moins'} que la semaine d'avant`}</p>
+    ${linkCard()}
     ${w.rows.length ? `<details${open ? ' open' : ''}><summary>Routine par routine</summary><ul class="rates">${w.rows.map(r => `<li><span><b>${esc(r.title)}</b><small>${r.done} sur ${r.total}</small></span><i style="--p:${Math.round(r.done / r.total * 100)}%"></i></li>`).join('')}</ul></details>` : ''}
     ${tips.length ? `<div class="field"><span class="label">À ajuster</span>${tips.map(tip).join('')}</div>` : ''}
     <button type="button" class="pill full" data-act="rv-week">C'est vu<i>${ICON.check}</i></button></form>`, openWeekReview);

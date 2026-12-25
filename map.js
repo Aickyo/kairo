@@ -1,6 +1,7 @@
 // La carte d'un trajet : on la déplace au doigt, on zoome à deux doigts ou d'un double appui, on l'ouvre en grand.
 // Deux fonds, sans compte : un plan clair (plan.js), ou la photo aérienne de l'IGN avec le nom des villes.
-import { esc, ICON } from './store.js';
+import * as L from './logic.js';
+import { app, $, esc, toast, ICON } from './store.js';
 import { calm } from './motion.js';
 import { createPlan, CREDIT } from './plan.js';
 
@@ -17,6 +18,30 @@ const LAYERS = svg('m12 4 8.5 4.500L12 13 3.500 8.500zM4 12.500l8 4.200 8-4.200M
 const world = ([lon, lat]) => { const s = Math.sin(lat * Math.PI / 180); return [lon / 360 + .5, .5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)]; };
 const tile = ({ layer, format }, z, x, y) => `https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${layer}&STYLE=normal&TILEMATRIXSET=PM&FORMAT=${format}&TILEMATRIX=${z}&TILECOL=${x}&TILEROW=${y}`;
 
+const ME = svg('M12 4 18.500 19.500 12 16 5.500 19.500z');
+// La nuit commence au coucher du soleil, chez toi (la ville de la météo) ou à Villeparisis.
+export function isNight(now = new Date()) {
+  const { rise, set } = L.sun(now, app.state.place ?? { lat: 48.94, lon: 2.61 }), at = now.getHours() * 60 + now.getMinutes();
+  return at < rise || at > set;
+}
+
+/* Ta position en direct : suivie après un appui, tant que la fenêtre du trajet reste ouverte. Elle ne quitte pas l'appareil. */
+const live = { on: false, id: 0, at: null, wide: 0, box: null, moved() {} };
+function rest() { if (live.id) navigator.geolocation.clearWatch(live.id); live.id = 0; }
+function listen() {
+  if (live.id || !navigator.geolocation) return;
+  live.id = navigator.geolocation.watchPosition(({ coords }) => {
+    if (!live.box?.isConnected) return rest();
+    Object.assign(live, { at: world([coords.longitude, coords.latitude]), wide: coords.accuracy / (40075016 * Math.cos(coords.latitude * Math.PI / 180)) });
+    live.moved();
+  }, error => {
+    if (error.code !== 1 && live.at) return; // un tunnel : on garde le dernier point
+    if (error.code === 1) { rest(); live.on = false; live.moved(); }
+    toast(error.code === 1 ? 'Position refusée. Autorise-la dans les réglages de ton iPhone.' : 'Position introuvable pour le moment');
+  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+}
+$('#sheet').addEventListener('close', () => { rest(); live.on = false; live.at = null; });
+
 // names : le départ et l'arrivée, écrits sur la carte ouverte en grand.
 export function showMap(box, parts, names) {
   const lines = parts.filter(p => p.path?.length).map(p => ({ ...p, path: p.path.map(world) })), all = lines.flatMap(p => p.path);
@@ -25,20 +50,21 @@ export function showMap(box, parts, names) {
   const first = lines[0].path[0], last = lines.at(-1).path.at(-1);
   const labels = [[first, names[0]], ...rides.slice(1).map(p => [p.path[0], p.from]), [last, names[1]]];
   box.innerHTML = `<div class="tiles"></div><svg aria-hidden="true"></svg><div class="map-names">${labels.map(l => `<b>${esc(l[1])}</b>`).join('')}</div>
-    <div class="map-tools"><button type="button" class="map-size" aria-label="Agrandir la carte">${OPEN}</button><button type="button" class="map-in" aria-label="Zoomer">${ICON.plus}</button><button type="button" class="map-out" aria-label="Dézoomer">${ICON.minus}</button><button type="button" class="map-fit" aria-label="Voir tout le trajet">${FIT}</button><button type="button" class="map-style">${LAYERS}</button></div><small></small>`;
+    <div class="map-tools"><button type="button" class="map-size" aria-label="Agrandir la carte">${OPEN}</button><button type="button" class="map-in" aria-label="Zoomer">${ICON.plus}</button><button type="button" class="map-out" aria-label="Dézoomer">${ICON.minus}</button><button type="button" class="map-fit" aria-label="Voir tout le trajet">${FIT}</button><button type="button" class="map-style">${LAYERS}</button><button type="button" class="map-me" aria-label="Suivre ma position">${ME}</button></div><small></small>`;
   const ground = box.querySelector('.tiles'), art = box.querySelector('svg'), tags = [...box.querySelectorAll('.map-names b')];
   let layers = [], plan = null; // les fonds affichés, chacun avec ses tuiles ; plan : le fond dessiné
   // Sans réponse du plan clair, celui de l'IGN le remplace.
   function dress(spare = false) {
-    const drawn = style === 'plan' && !spare;
+    const drawn = style === 'plan' && !spare, night = style === 'plan' && isNight();
     layers = (drawn ? [] : STYLES[style]).map(kind => ({ kind, tiles: new Map(), el: Object.assign(document.createElement('div'), { className: kind.over ? 'over' : '' }) }));
     ground.replaceChildren(...layers.map(l => l.el));
-    plan = drawn ? createPlan(ground, () => { dress(true); soon(); }) : null;
+    plan = drawn ? createPlan(ground, () => { dress(true); soon(); }, night) : null;
     box.querySelector('small').textContent = drawn ? CREDIT : '© IGN';
-    box.classList.toggle('plan', style === 'plan');
+    box.classList.toggle('plan', style === 'plan' && !night);
+    box.classList.toggle('night', night);
     box.querySelector('.map-style').setAttribute('aria-label', style === 'plan' ? 'Afficher la photo aérienne' : 'Afficher le plan');
   }
-  let w = 0, h = 0, scale = 1, cx = 0, cy = 0, frame = 0, glide = 0;
+  let w = 0, h = 0, scale = 1, cx = 0, cy = 0, frame = 0, glide = 0, follow = false; // follow : la carte reste centrée sur toi
 
   const clamp = s => Math.min(MAX, Math.max(MIN, s));
   function fit() {
@@ -84,8 +110,9 @@ export function showMap(box, parts, names) {
     plan?.place(cx, cy, scale, w, h);
     const at = ([x, y]) => [(x * scale - left).toFixed(1), (y * scale - top).toFixed(1)], d = p => `M${p.path.map(q => at(q).join(' ')).join('L')}`;
     const dot = (p, cls) => { const [x, y] = at(p); return `<circle class="${cls}" cx="${x}" cy="${y}" r="${cls ? 7 : 4.5}"/>`; };
+    const [mx, my] = live.at ? at(live.at) : [], me = live.on && live.at ? `<circle class="near" cx="${mx}" cy="${my}" r="${Math.min(400, live.wide * scale).toFixed(1)}"/><circle class="me" cx="${mx}" cy="${my}" r="8"/>` : '';
     art.setAttribute('viewBox', `0 0 ${w} ${h}`);
-    art.innerHTML = lines.map(p => `<path class="shade" d="${d(p)}"/>`).join('') + feet.map(p => `<path class="foot" d="${d(p)}"/>`).join('') + rides.map(p => `<path class="edge" d="${d(p)}"/>`).join('') + rides.map(p => `<path style="stroke:${p.color}" d="${d(p)}"/>`).join('') + rides.flatMap(p => [p.path[0], p.path.at(-1)]).filter(q => ![first, last].some(e => Math.hypot(e[0] - q[0], e[1] - q[1]) * scale < 16)).map(q => dot(q, '')).join('') + dot(first, 'start') + `<g transform="translate(${at(last).join(' ')})"><path class="pin" d="M0 1C-2.500-9-11-12-11-21a11 11 0 0 1 22 0C11-12 2.500-9 0 1z"/><circle class="eye" cy="-21" r="4"/></g>`;
+    art.innerHTML = lines.map(p => `<path class="shade" d="${d(p)}"/>`).join('') + feet.map(p => `<path class="foot" d="${d(p)}"/>`).join('') + rides.map(p => `<path class="edge" d="${d(p)}"/>`).join('') + rides.map(p => `<path style="stroke:${p.color}" d="${d(p)}"/>`).join('') + rides.flatMap(p => [p.path[0], p.path.at(-1)]).filter(q => ![first, last].some(e => Math.hypot(e[0] - q[0], e[1] - q[1]) * scale < 16)).map(q => dot(q, '')).join('') + dot(first, 'start') + `<g transform="translate(${at(last).join(' ')})"><path class="pin" d="M0 1C-2.500-9-11-12-11-21a11 11 0 0 1 22 0C11-12 2.500-9 0 1z"/><circle class="eye" cy="-21" r="4"/></g>` + me;
     if (wide()) tags.forEach((tag, i) => { const [px, y] = at(labels[i][0]), half = tag.offsetWidth / 2 + 8, x = px < 0 || px > w ? px : Math.min(w - half, Math.max(half, px)); tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, ${i === labels.length - 1 ? '-68px' : '-170%'})`; });
   }
   const soon = () => { frame ||= requestAnimationFrame(paint); };
@@ -110,6 +137,7 @@ export function showMap(box, parts, names) {
     const after = middle(), dx = after.x - before.x, dy = after.y - before.y, dt = Math.max(1, now.t - old.t);
     cx -= dx / scale;
     cy -= dy / scale;
+    if (moved > 8) unfollow();
     moved += Math.abs(dx) + Math.abs(dy) + Math.abs(after.gap - before.gap);
     speed = fingers.size > 1 ? [0, 0] : [dx / dt * .5 + speed[0] * .5, dy / dt * .5 + speed[1] * .5];
     if (before.gap > 10 && after.gap > 10) zoom(scale * after.gap / before.gap, after.x, after.y); else soon();
@@ -139,10 +167,30 @@ export function showMap(box, parts, names) {
   };
   box.onwheel = e => { e.preventDefault(); const p = where(e); zoom(scale * 2 ** (-e.deltaY / 300), p.x, p.y); };
 
+  /* Ma position */
+  const button = box.querySelector('.map-me');
+  const show = () => { button.setAttribute('aria-pressed', live.on); button.classList.toggle('follow', live.on && follow); };
+  const unfollow = () => { if (follow) { follow = false; show(); } };
+  const center = () => { [cx, cy] = live.at; };
+  live.box = box;
+  live.moved = () => {
+    if (follow && live.at) { if (follow === 'first') { scale = clamp(Math.max(scale, 256 * 2 ** 14)); follow = true; } center(); }
+    show();
+    soon();
+  };
+  // Un appui : me trouver. Après avoir déplacé la carte : revenir sur moi. Un de plus : arrêter.
+  button.onclick = () => {
+    if (!navigator.geolocation) return toast('Ton téléphone ne donne pas sa position');
+    if (live.on && follow) { live.on = follow = false; rest(); live.at = null; } else { if (!live.on) toast('Recherche de ta position…'); live.on = true; follow = live.at ? true : 'first'; listen(); }
+    live.moved();
+  };
+  if (live.on) listen();
+  show();
+
   const on = (name, fn) => { box.querySelector(name).onclick = fn; };
   on('.map-in', () => zoom(scale * 2));
   on('.map-out', () => zoom(scale / 2));
-  on('.map-fit', () => { fit(); soon(); });
+  on('.map-fit', () => { unfollow(); fit(); soon(); });
   on('.map-style', () => {
     style = style === 'plan' ? 'photo' : 'plan';
     try { localStorage.setItem(STORE, style); } catch { /* choix gardé jusqu'à la fermeture */ }

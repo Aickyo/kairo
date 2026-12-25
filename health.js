@@ -146,6 +146,11 @@ function load() {
     if (app.tab === 'health') app.render();
   });
 }
+// Déjà téléchargé une fois ? Son moteur se prépare pendant que l'accueil est au repos : l'onglet Santé s'ouvre plus vite.
+export async function warmAvatar() {
+  if (avatar || loading || failed || !('caches' in window)) return;
+  if (await caches.match(new URL('3d/bonhomme.glb?2', import.meta.url).href).catch(() => null)) import('./avatar.js').catch(() => {});
+}
 // Le bonhomme prêté à une feuille (le bilan de la semaine) ; sans lui, sa place disparaît.
 export async function lendAvatar(stage, part) {
   if (!avatar) await load();

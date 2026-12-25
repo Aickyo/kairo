@@ -1,10 +1,10 @@
 // Kairo s'ouvre depuis la copie gardée sur l'appareil, sans attendre le réseau.
 // Le nom de cette copie est l'empreinte des fichiers : c'est lui qui fait arriver les mises à jour.
 // Après tout changement dans site/ : node tests/empreinte.mjs
-const CACHE = 'kairo-a1121c4337';
+const CACHE = 'kairo-11ec04d328';
 // Le personnage en 3D est lourd : téléchargé à la première ouverture de l'onglet Santé, puis gardé. Changer ce nom quand 3d/ change.
 const HEAVY = 'kairo-3d-2';
-const FILES = ['./', 'style.css', 'app.js', 'store.js', 'home.js', 'tasks.js', 'gestures.js', 'plus.js', 'motion.js', 'views.js', 'parts.js', 'settings.js', 'weather.js', 'train.js', 'trip.js', 'map.js', 'plan.js', 'shop.js', 'health.js', 'avatar.js', 'sheets.js', 'logic.js', 'ics.js', 'agenda.js', 'hero.js', 'feast.js', 'manifest.webmanifest',
+const FILES = ['./', 'style.css', 'app.js', 'store.js', 'home.js', 'tasks.js', 'gestures.js', 'plus.js', 'motion.js', 'morph.js', 'views.js', 'parts.js', 'settings.js', 'weather.js', 'train.js', 'trip.js', 'map.js', 'plan.js', 'shop.js', 'rayons.js', 'health.js', 'avatar.js', 'sheets.js', 'logic.js', 'ics.js', 'agenda.js', 'hero.js', 'feast.js', 'manifest.webmanifest',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 const OWN = new Set(FILES.map(f => new URL(f, self.registration.scope).href));

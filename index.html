@@ -31,9 +31,11 @@
   <link rel="modulepreload" href="map.js">
   <link rel="modulepreload" href="plan.js">
   <link rel="modulepreload" href="shop.js">
+  <link rel="modulepreload" href="rayons.js">
   <link rel="modulepreload" href="sheets.js">
   <link rel="modulepreload" href="health.js">
   <link rel="modulepreload" href="motion.js">
+  <link rel="modulepreload" href="morph.js">
   <link rel="modulepreload" href="hero.js">
   <link rel="modulepreload" href="gestures.js">
   <link rel="modulepreload" href="plus.js">
@@ -44,6 +46,18 @@
   <main id="view" tabindex="-1"></main>
   <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
+  <script>
+    // Le dernier accueil d'aujourd'hui s'affiche tout de suite ; l'application le met à jour dès qu'elle est prête.
+    try {
+      const s = JSON.parse(localStorage.getItem('kairo:ecran'));
+      if (s?.day === new Date().toDateString() && localStorage.getItem('kairo:v1') && !sessionStorage.getItem('kairo:tab') && !localStorage.getItem('kairo:wait')) {
+        document.getElementById('nav').innerHTML = s.nav;
+        document.getElementById('view').innerHTML = s.html;
+        if (s.feast) document.body.dataset.feast = s.feast;
+        for (const name in s.robe) document.body.style.setProperty(name, s.robe[name]);
+      }
+    } catch { /* l'ouverture se fait sans */ }
+  </script>
   <noscript>Kairo a besoin de JavaScript pour fonctionner.</noscript>
   <script type="module" src="app.js"></script>
 </body>

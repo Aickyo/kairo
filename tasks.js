@@ -37,6 +37,10 @@ export function viewTasks() {
 let query = '';
 export const clearSearch = () => { query = ''; };
 
+// Les longues listes de tâches terminées s'affichent par morceaux.
+let room = 40, roomFor = null;
+const more = n => (n > room ? '<button type="button" class="quiet wide" data-act="more-done">Voir plus</button>' : '');
+
 function viewPlaces() {
   return `${head('', 'Tâches', round('display', "Choisir ce qui s'affiche", 'eye'))}
     <label class="search">${ICON.search}<input id="search" type="search" value="${esc(query)}" placeholder="Recherche rapide" aria-label="Rechercher une tâche, un projet ou un domaine" autocomplete="off" enterkeyhint="search"></label>
@@ -98,9 +102,10 @@ function viewList() {
   };
 
   let body = '';
+  if (roomFor !== id) { roomFor = id; room = 40; }
   if (id === 'done') {
-    const days = [...new Set(tasks.slice(0, 200).map(t => t.doneOn))];
-    body = days.map(d => `<h3>${esc(L.dayLabel(d, today))}</h3><ul class="list">${tasks.filter(t => t.doneOn === d).map(t => taskRow(t, { date: false })).join('')}</ul>`).join('');
+    const near = tasks.slice(0, room), days = [...new Set(near.map(t => t.doneOn))];
+    body = days.map(d => `<h3>${esc(L.dayLabel(d, today))}</h3><ul class="list">${near.filter(t => t.doneOn === d).map(t => taskRow(t, { date: false })).join('')}</ul>`).join('') + more(tasks.length);
   } else if (id === 'all') {
     const link = (p, tag) => `<${tag} style="${tint(tag === 'h2' ? p.id : p.area)}" data-k="g-${esc(p.id)}"><button type="button" data-act="open" data-list="${esc(p.id)}">${tag === 'h2' ? mark(p) : ''}<span>${esc(p.title)}</span>${ICON.next}</button></${tag}>`;
     const own = p => tasks.filter(t => t.home === p.id);
@@ -125,7 +130,7 @@ function viewList() {
     ${home?.note ? `<textarea id="place-note-${esc(id)}" class="place-note" data-place-note="${esc(id)}" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(home.note)}</textarea>` : ''}
     ${projects.length ? heading('Projets') : ''}${projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(id)}">${projects.map(projectRow).join('')}</ul>` : ''}
     ${projects.length && (tasks.length || edit) ? heading('Tâches') : ''}${body}${empty ? `<p class="hollow">${hollow}</p>` : ''}
-    ${closed.length ? fold('terminees', 'Terminées', closed.length, closed.map(t => taskRow(t, { place: false })).join('')) : ''}`;
+    ${closed.length ? fold('terminees', 'Terminées', closed.length, closed.slice(0, room).map(t => taskRow(t, { place: false })).join('') + more(closed.length)) : ''}`;
 }
 
 /* ---------- La carte : créer ou modifier une tâche sur place ---------- */
@@ -223,6 +228,7 @@ export function removeTask(id) {
 
 const redraw = fn => el => { fn(el); app.render(); };
 export const EDIT_ACTIONS = {
+  'more-done': () => { room += 100; app.render(); },
   'e-done': () => finishEdit(),
   'e-note': () => { edit.typing = true; app.render(); const note = $('#e-note'); note.focus(); note.setSelectionRange(note.value.length, note.value.length); },
   'e-when': () => { edit.when = !edit.when; app.render(); reveal(); },

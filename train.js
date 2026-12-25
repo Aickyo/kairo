@@ -118,8 +118,11 @@ async function turn(cell, old, now, delay, mine) {
   }
 }
 // Après chaque rendu : seules les lettres qui changent tournent. fresh : on arrive sur l'accueil, tout tourne.
+const read = spans => Object.fromEntries(spans.map(s => [s.dataset.flaps, [...s.querySelectorAll('i')].map(i => i.firstChild.textContent)])), boards = () => [...document.querySelectorAll('#view .flaps')];
+// Les palettes déjà à l'écran à l'ouverture ne tournent que si elles changent.
+export const holdBoard = () => { last = read(boards()); };
 export function turnBoard(fresh) {
-  const spans = [...document.querySelectorAll('#view .flaps')], now = Object.fromEntries(spans.map(s => [s.dataset.flaps, [...s.querySelectorAll('i')].map(i => i.firstChild.textContent)]));
+  const spans = boards(), now = read(spans);
   // Un rendu pendant le mouvement : on le reprend au lieu de le couper net.
   const before = fresh ? {} : Date.now() < until ? from : last;
   last = now;

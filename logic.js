@@ -53,7 +53,7 @@ export const emptyState = () => ({
   place: null, // ville de la météo : { name, lat, lon }
   steps: {}, stepGoal: 10000, stepsAt: 0, // pas par jour, objectif, moment du dernier relevé
   walks: {}, walkGoal: 0, weights: {}, // kilomètres et kilos, par jour ; walkGoal à 0 : pas d'objectif
-  nights: {}, sleepGoal: 480, // { bed, up } rangé au jour du lever ; objectif en minutes
+  nights: {}, sleepGoal: 480, aisles: {}, // aisles : rayon choisi à la main pour un article ; { bed, up } rangé au jour du lever ; objectif en minutes
   backup: { last: '', later: '' }, // jour de la dernière copie, et du dernier « plus tard »
   eveningAt: 20, // heure à partir de laquelle s'ouvre la fenêtre du soir
   hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
@@ -120,7 +120,7 @@ export function normalize(raw) {
     id: text(t.id, 40), title: text(t.title, 200), note: text(t.note, 5000),
     date: isDay(t.date) ? t.date : null, time: isTime(t.time) ? t.time : '', doneOn: isDay(t.doneOn) ? t.doneOn : null,
     ...(isEvery(t.every) ? { every: t.every } : {}), ...(t.next ? { next: text(t.next, 40) } : {}),
-    urgent: !!t.urgent, home: homes.has(t.home) ? t.home : '', ...(t.via ? { via: true } : {}),
+    ...(t.buy ? { buy: true } : {}), urgent: !!t.urgent, home: homes.has(t.home) ? t.home : '', ...(t.via ? { via: true } : {}),
     ...(t.section ? { section: text(t.section, 40) } : {}), ...(Array.isArray(t.checks) ? { checks: named(t.checks).map(c => ({ id: c.id, title: c.title, done: !!c.done })) } : {}),
   }));
   const flags = o => Object.fromEntries(Object.entries(isObject(o) ? o : {}).filter(([, v]) => v).map(([k]) => [k, true]));
@@ -143,6 +143,7 @@ export function normalize(raw) {
     sleepGoal: clamp(raw.sleepGoal, 240, 720, 480),
     backup: { last: isDay(raw.backup?.last) ? raw.backup.last : '', later: isDay(raw.backup?.later) ? raw.backup.later : '' },
     eveningAt: clamp(raw.eveningAt, 17, 23, 20),
+    aisles: Object.fromEntries(Object.entries(isObject(raw.aisles) ? raw.aisles : {}).filter(([, v]) => typeof v === 'string').slice(0, 500).map(([k, v]) => [text(k, 200), text(v, 20)])),
     hide: flags(raw.hide), closed: flags(raw.closed),
   };
 }
@@ -296,17 +297,17 @@ export function toggle(state, kind, id, key, day, now) {
   if (checks[key]) delete checks[key]; else checks[key] = now.getTime();
 }
 
-// Le mode courses : tout ce qui reste dans un domaine et ses projets, étapes comprises, puis ce qui vient d'être pris.
+// Le mode courses : tout ce qui reste dans un domaine et ses projets, puis ce qui vient d'être pris.
+// Une tâche à étapes (« Légumes » : carottes, poireaux) laisse la place à ses étapes ; sub rappelle son nom.
 // Une tâche prévue pour plus tard attend son jour.
 export function shopList(state, home, today) {
   const todo = [], done = [];
   for (const place of [{ id: home, title: '' }, ...state.projects.filter(p => p.area === home)]) {
     for (const t of state.tasks.filter(x => x.home === place.id)) {
-      const item = { key: t.id, id: t.id, step: null, title: t.title, group: place.title, done: !!t.doneOn };
-      if (t.doneOn) { if (t.doneOn === today) done.push(item); continue; }
-      if (t.date > today) continue;
-      todo.push(item);
-      (t.checks ?? []).forEach((c, step) => (c.done ? done : todo).push({ ...item, key: `${t.id}/${c.id}`, step, title: c.title, done: !!c.done }));
+      const item = { key: t.id, id: t.id, step: null, title: t.title, sub: place.title, done: !!t.doneOn }, steps = t.checks ?? [];
+      if (t.doneOn ? t.doneOn !== today : t.date > today) continue;
+      if (!steps.length || (t.doneOn && steps.some(c => !c.done))) { (t.doneOn ? done : todo).push(item); continue; }
+      steps.forEach((c, step) => (c.done ? done : todo).push({ ...item, key: `${t.id}/${c.id}`, step, title: c.title, sub: t.title, done: !!c.done }));
     }
   }
   return { todo, done };
@@ -491,6 +492,40 @@ export function dayReview(state, today) {
 }
 // Une fois par soir, à partir de l'heure choisie.
 export const eveningDue = (state, today, time) => state.ready && !state.hide.evening && state.reviews.day !== today && toMinutes(time) >= state.eveningAt * 60;
+
+/* ---------- Le lien entre les mesures ---------- */
+
+// Compare les jours deux à deux (nuit et pas, pas et nuit suivante…) sur 90 jours. On ne dit rien sans au moins 14 jours,
+// 5 de chaque côté et un écart trop grand pour être un hasard ordinaire. Une phrase par semaine, chacune son tour.
+export function link(state, today) {
+  const days = Array.from({ length: 90 }, (_, i) => addDays(today, -i - 1)), night = d => (state.nights[d] ? asleep(state.nights[d]) : null), steps = d => state.steps[d] || null;
+  const habits = d => { const list = occurrences(state, d, today).filter(o => o.kind === 'routine' && !o.skipped); return list.length ? list.filter(o => o.done).length / list.length * 100 : null; };
+  const count = n => (Math.round(n / 100) * 100).toLocaleString('fr-FR'), percent = n => `${Math.round(n)} %`, hours = n => duration(Math.round(n / 5) * 5);
+  const pairs = (x, y) => days.map(d => [x(d), y(d)]).filter(([a, b]) => a !== null && b !== null);
+  const next = d => (addDays(d, 1) <= today ? night(addDays(d, 1)) : null), free = d => (weekday(d) % 6 ? 0 : 1);
+  const slept = c => `les jours où tu dors ${duration(c)} ou plus`, walked = c => `après une journée à ${count(c)} pas ou plus`;
+  const all = [
+    { list: pairs(night, steps), goal: state.sleepGoal, unit: 30, least: 600, say: (up, c) => `Tu marches ${up ? 'plus' : 'moins'} ${slept(c)}`, show: n => `${count(n)} pas` },
+    { list: pairs(steps, next), goal: state.stepGoal, unit: 500, least: 15, say: (up, c) => `Tu dors ${up ? 'plus' : 'moins'} longtemps ${walked(c)}`, show: hours },
+    { list: pairs(night, habits), goal: state.sleepGoal, unit: 30, least: 8, say: (up, c) => `Tu coches ${up ? 'plus' : 'moins'} de routines ${slept(c)}`, show: percent },
+    { list: pairs(free, steps), goal: 1, unit: 1, least: 600, say: up => `Tu marches ${up ? 'plus' : 'moins'} le week-end qu'en semaine`, show: n => `${count(n)} pas` },
+    { list: pairs(free, d => night(d)), goal: 1, unit: 1, least: 15, say: up => `Tu dors ${up ? 'plus' : 'moins'} longtemps le week-end qu'en semaine`, show: hours },
+  ];
+  const mean = l => l.reduce((a, b) => a + b, 0) / l.length, spread = l => { const m = mean(l); return l.reduce((a, b) => a + (b - m) ** 2, 0) / (l.length - 1) / l.length; };
+  const found = all.flatMap(({ list, goal, unit, least, say, show }) => {
+    if (list.length < 14) return [];
+    const split = c => [list.filter(p => p[0] >= c).map(p => p[1]), list.filter(p => p[0] < c).map(p => p[1])];
+    const middle = Math.round(list.map(p => p[0]).sort((a, b) => a - b)[list.length >> 1] / unit) * unit;
+    const cut = [goal, middle].find(c => split(c).every(l => l.length >= 5));
+    if (cut === undefined) return [];
+    const [high, low] = split(cut), gap = mean(high) - mean(low), noise = Math.sqrt(spread(high) + spread(low));
+    if (Math.abs(gap) < least || Math.abs(gap) < 2.5 * noise) return [];
+    return [{ text: say(gap > 0, cut), detail: `${show(mean(high))} en moyenne, contre ${show(mean(low))}` }];
+  });
+  if (found.length) return found[Math.floor(daysSince('2024-01-01', today) / 7) % found.length];
+  const most = Math.max(...all.map(x => x.list.length));
+  return { text: '', left: most < 14 ? 14 - most : 0, any: Object.keys(state.steps).length + Object.keys(state.nights).length > 0 };
+}
 
 /* ---------- Bilan de la semaine ---------- */
 

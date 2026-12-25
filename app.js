@@ -7,43 +7,58 @@ import { viewTasks, startEdit, openCard, focusCard, removeTask, finishEdit, keep
 import { viewToday, feastNow, onPageScroll, goToPage, restorePage, showDoses } from './home.js';
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
-import { refreshTrains, turnBoard, setWay, way } from './train.js';
+import { refreshTrains, turnBoard, holdBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, openMorning, openEvening, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
-import { viewHealth, placeAvatar, retryAvatar, choose, current, unpick, light, waiting } from './health.js';
+import { viewHealth, placeAvatar, retryAvatar, warmAvatar, choose, current, unpick, light, waiting } from './health.js';
 import { createHero } from './hero.js';
 import { THEMES, createFlurry } from './feast.js';
 import { initGestures, holdLists, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
+import { morph } from './morph.js';
 import { calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
 
 const flurry = createFlurry(), hero = createHero(), busy = () => gesturing() || adding();
 const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, health: viewHealth, routines: viewRoutines, settings: viewSettings };
 const TABS = [['today', 'Accueil'], ['calendar', 'Calendrier'], ['tasks', 'Tâches'], ['health', 'Santé'], ['settings', 'Réglages']];
 let shown = '', html = ''; // écran affiché, et son contenu
+// index.html a déjà posé le dernier accueil connu : le premier rendu le corrige au lieu de tout refaire.
+let still = !!$('#view').firstElementChild;
 
 // L'accueil prend les couleurs de la fête du jour, et les rend ailleurs.
+const robe = id => {
+  const [a, b] = THEMES[id].tones;
+  return { '--spectrum': `linear-gradient(90deg, ${THEMES[id].colors.slice(0, 3).map(c => `color-mix(in srgb, ${c} 82%, #fff)`).join(', ')})`, '--glow': `color-mix(in srgb, ${a} 30%, #0000)`, '--glow-2': `color-mix(in srgb, ${b} 26%, #0000)` };
+};
 function dress(slot, fresh) {
   const id = slot ? feastNow().theme : '', { style, dataset } = document.body;
   if (id) {
-    const [a, b] = THEMES[id].tones;
     dataset.feast = id;
-    style.setProperty('--spectrum', `linear-gradient(90deg, ${THEMES[id].colors.slice(0, 3).map(c => `color-mix(in srgb, ${c} 82%, #fff)`).join(', ')})`);
-    style.setProperty('--glow', `color-mix(in srgb, ${a} 30%, #0000)`);
-    style.setProperty('--glow-2', `color-mix(in srgb, ${b} 26%, #0000)`);
+    for (const [name, value] of Object.entries(robe(id))) style.setProperty(name, value);
   } else { delete dataset.feast; style.removeProperty('--spectrum'); }
   if (!slot) { app.feast = ''; return flurry.show(''); } // l'aperçu s'arrête en quittant l'accueil
-  slot.prepend(hero.canvas);
+  if (slot.firstChild !== hero.canvas) slot.prepend(hero.canvas);
   hero.tone(id ? THEMES[id].tones : null);
   hero.draw();
-  if (id) hero.canvas.after(flurry.canvas); else flurry.canvas.remove();
+  if (id) { if (hero.canvas.nextSibling !== flurry.canvas) hero.canvas.after(flurry.canvas); } else flurry.canvas.remove();
   flurry.show(id, fresh);
 }
 
 let menu = '';
+function navOf(tab) {
+  const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(tab === 'routines' ? 'settings' : tab) === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
+  return `<b class="logo">Kairo</b>${TABS.map(link).join('')}`;
+}
+// L'accueil d'aujourd'hui, gardé sur l'appareil pour s'afficher dès l'ouverture suivante.
+function keepScreen() {
+  try {
+    if (!app.state.ready) return localStorage.removeItem('kairo:ecran');
+    const id = feastNow().theme;
+    localStorage.setItem('kairo:ecran', JSON.stringify({ day: new Date().toDateString(), nav: navOf('today'), html: VIEWS.today(), feast: id || '', robe: id ? robe(id) : {} }));
+  } catch { /* stockage plein : l'ouverture se fait sans */ }
+}
 app.render = function render() {
-  const link = ([id, label]) => `<button type="button" data-act="tab" data-tab="${id}"${(app.tab === 'routines' ? 'settings' : app.tab) === id ? ' aria-current="page"' : ''}>${ICON[id]}<span>${label}</span></button>`;
-  const nav = `<b class="logo">Kairo</b>${TABS.map(link).join('')}`;
-  if (nav !== menu) $('#nav').innerHTML = menu = nav;
+  const nav = navOf(app.tab);
+  if (nav !== menu) morph($('#nav'), menu = nav);
   $('#fab').hidden = app.tab !== 'tasks' || app.list === 'done' || editing();
 
   // On garde le focus clavier et les sections dépliées d'un rendu à l'autre.
@@ -56,7 +71,8 @@ app.render = function render() {
   const screen = `${app.tab}/${app.list}`, fresh = screen !== shown, before = fresh ? null : capture();
   shown = screen;
   if (fresh) unpick();
-  $('#view').innerHTML = html = VIEWS[app.tab]();
+  html = VIEWS[app.tab]();
+  if (fresh && !still) $('#view').innerHTML = html; else morph($('#view'), html);
   if (app.tab === 'calendar' && fitCalendar()) $('#view').innerHTML = html = VIEWS.calendar();
   holdLists();
   for (const d of document.querySelectorAll('#view details')) d.open = opened.includes(d.dataset.keep);
@@ -80,7 +96,8 @@ app.render = function render() {
   if (slot) restorePage(fresh);
   placeAvatar();
   play(before);
-  turnBoard(fresh);
+  turnBoard(fresh && !still);
+  still = false;
   refreshSheet();
 };
 
@@ -357,7 +374,7 @@ async function syncTrains(force) {
   if (!seen() || app.state.hide['home:rer']) return;
   if (await refreshTrains(force === true) && seen() && !busy() && !document.activeElement?.matches('#view input')) refresh();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) return keepEdit(); tick(); if (app.tab === 'health' && waiting() && !document.querySelector('dialog[open]')) { choose('steps'); app.render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keepEdit(); return keepScreen(); } tick(); if (app.tab === 'health' && waiting() && !document.querySelector('dialog[open]')) { choose('steps'); app.render(); } });
 setInterval(tick, 15000);
 $('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) onPageScroll(e.target); }, true);
 
@@ -367,11 +384,11 @@ $('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) o
 const loaded = agenda.start(app.today).catch(() => {});
 await Promise.race([loaded, new Promise(r => setTimeout(r, 300))]);
 try { if (sessionStorage.getItem('kairo:tab') === 'health' || waiting()) app.tab = 'health'; sessionStorage.removeItem('kairo:tab'); } catch { /* stockage indisponible */ }
-app.render();
-arrive();
+if (still && app.tab === 'today') { holdBoard(); app.render(); } else { still = false; app.render(); arrive(); }
 app.onSave();
+setTimeout(() => { keepScreen(); warmAvatar(); }, 2500);
 if (!app.state.ready) openWelcome();
-loaded.then(() => { if (!editing() && !$('#sheet').open && VIEWS[app.tab]() !== html) { shown = ''; app.render(); } setTimeout(tonight, 700); return syncAgenda(); });
+loaded.then(() => { if (!editing() && !$('#sheet').open && VIEWS[app.tab]() !== html) { shown = ''; still = true; app.render(); } setTimeout(tonight, 700); return syncAgenda(); });
 syncWeather();
 syncTrains();
 if ('serviceWorker' in navigator) renew(navigator.serviceWorker);

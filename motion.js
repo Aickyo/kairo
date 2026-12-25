@@ -21,9 +21,12 @@ export function play(before) {
   // Tout mesurer, puis tout animer : le navigateur ne recalcule la page qu'une fois.
   const host = view.firstElementChild, from = spot(host);
   const rows = [...view.querySelectorAll('[data-k]')].filter(el => el.offsetHeight).map(el => [el, spot(el)]);
+  // Ce qui se passe hors de l'écran n'a pas besoin de bouger.
+  const top = scrollY - 80, low = scrollY + innerHeight + 80, seen = s => s.y < low && s.y + s.h > top;
   for (const [el, now] of rows) {
     const old = before.get(el.dataset.k);
     before.delete(el.dataset.k);
+    if (!seen(now) && !(old && seen(old))) continue;
     if (!old || old.el.dataset.gone) {
       el.animate([{ opacity: 0, transform: 'translateY(-10px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: EASE });
       continue;
@@ -31,8 +34,8 @@ export function play(before) {
     if (old.x !== now.x || old.y !== now.y) el.animate([{ transform: `translate(${old.x - now.x}px, ${old.y - now.y}px)` }, { transform: 'none' }], { duration: 300, easing: EASE });
     if (el.matches('.edit-card') && old.h < now.h) el.animate([{ clipPath: `inset(0 0 ${now.h - old.h}px round 18px)` }, { clipPath: 'inset(0 0 0 round 18px)' }], { duration: 300, easing: EASE });
   }
-  for (const { el, x, y, w } of before.values()) {
-    if (el.dataset.gone || el.matches('.leaving')) continue;
+  for (const { el, x, y, w, h } of before.values()) {
+    if (!seen({ y, h }) || el.dataset.gone || el.matches('.leaving')) continue;
     const ghost = document.createElement(el.matches('li') ? 'ul' : 'div'), copy = el.cloneNode(true);
     for (const n of [copy, ...copy.querySelectorAll('[id], [data-k], [data-act], [data-fill]')]) for (const a of ['id', 'data-k', 'data-act', 'data-fill']) n.removeAttribute(a);
     copy.style.margin = 0;
