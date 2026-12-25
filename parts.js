@@ -7,10 +7,10 @@ function checkbox(o, day) {
     role="checkbox" aria-checked="${o.done}" aria-label="${esc(o.title)}${o.time ? `, ${o.time}` : ''}"><span>${ICON.check}</span></button>`;
 }
 
-// Glisser à droite supprime ; à gauche, reporte, ou rouvre une tâche terminée. Terminer se fait avec la case.
+// Glisser à gauche supprime ; à droite, reporte, ou rouvre une tâche terminée. Terminer se fait avec la case.
 function swipes(o) {
-  if (o.done) return ['delete', 'reopen'];
-  return ['delete', !o.date || o.date <= app.today ? 'tomorrow' : 'today'];
+  if (o.done) return ['reopen', 'delete'];
+  return [!o.date || o.date <= app.today ? 'tomorrow' : 'today', 'delete'];
 }
 
 export function row(o, { sub = '', aside = o.time } = {}) {

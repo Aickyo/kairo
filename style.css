@@ -655,7 +655,8 @@ dialog .set-box .round { background: #2a2a2f; }
 .step-bars .now, .step-bars .now small { color: #fff; font-weight: 620; }
 
 /* Feuille */
-dialog { position: fixed; inset: auto 0 0; width: 100%; max-width: 560px; max-height: 92dvh; margin: 0 auto; border: 1px solid #2a2a2f; border-bottom: 0; border-radius: 28px 28px 0 0; background: #111114; color: var(--text); padding: 18px 18px calc(var(--safe-b) + 20px); overflow: hidden auto; overscroll-behavior: contain; }
+dialog { position: fixed; inset: auto 0 var(--kb, 0px); width: 100%; max-width: 560px; max-height: min(92dvh, calc(var(--seen, 100dvh) - 10px)); margin: 0 auto; border: 1px solid #2a2a2f; border-bottom: 0; border-radius: 28px 28px 0 0; background: #111114; color: var(--text); padding: 18px 18px calc(var(--safe-b) + 20px); overflow: hidden auto; overscroll-behavior: contain; }
+dialog.typing { padding-bottom: 16px; }
 dialog::backdrop { background: #000000a8; }
 dialog[open] { animation: rise .26s cubic-bezier(.2, .8, .2, 1); }
 @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
@@ -720,6 +721,61 @@ input.big { font-size: 20px; min-height: 58px; font-weight: 540; }
 .tomorrow .row { margin: 0; }
 .tomorrow .row-in { background: none; padding: 0; }
 .tomorrow .row-body { min-height: 44px; padding-right: 0; }
+
+/* Onglets des réglages */
+.set-tabs { position: sticky; z-index: 3; top: calc(env(safe-area-inset-top, 0px) + 6px); display: grid; grid-template-columns: repeat(5, auto); gap: 2px; margin-bottom: 22px; padding: 4px; border-radius: 99px; background: #1a1a1df2; box-shadow: 0 0 0 1px #ffffff12, 0 10px 24px #000; }
+.set-tabs button { min-height: 42px; padding: 0 4px; border-radius: 99px; font-size: 14px; font-weight: 570; letter-spacing: -.02em; color: var(--soft); }
+.set-tabs [aria-pressed=true] { background: #fff; color: #000; }
+
+/* Trajet */
+#trip { min-height: min(64dvh, 540px); align-content: start; gap: 14px; }
+.typing #trip { min-height: 0; }
+.trip-ends { position: relative; display: flex; align-items: center; gap: 10px; }
+.trip-ends > div { flex: 1; min-width: 0; border-radius: 20px; background: #1a1a1d; }
+.trip-ends input { width: 100%; min-height: 52px; padding: 0 14px 0 42px; border: 0; background: none; font-size: 16px; font-weight: 540; text-overflow: ellipsis; outline: none; }
+.trip-ends input + input { border-top: 1px solid #2a2a2f; border-radius: 0; }
+.trip-ends > div::before, .trip-ends > div::after { content: ''; position: absolute; left: 17px; width: 11px; height: 11px; border-radius: 50%; border: 3px solid #7ecdf5; }
+.trip-ends > div::before { top: 21px; }
+.trip-ends > div::after { bottom: 15px; border-color: #f6a0be; }
+.trip-when button { flex: 1; padding: 0 8px; white-space: nowrap; }
+.places .set-row { gap: 12px; }
+.places svg { width: 20px; height: 20px; color: var(--soft); }
+.places .set-row small { display: block; color: var(--faint); font-size: 13.5px; font-weight: 450; }
+.trip-wait { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 180px; color: var(--soft); }
+.trip-wait i { width: 20px; height: 20px; border-radius: 50%; border: 2.5px solid #ffffff2b; border-top-color: #fff; animation: turning .8s linear infinite; }
+.trip-options { position: relative; display: flex; gap: 8px; margin: 0 -18px; padding: 0 18px; overflow-x: auto; scrollbar-width: none; }
+.trip-options button { flex: none; display: grid; gap: 1px; padding: 9px 14px; border-radius: 16px; background: #1a1a1d; text-align: left; }
+.trip-options b { font-size: 15px; font-weight: 620; font-variant-numeric: tabular-nums; }
+.trip-options span { font-size: 13px; color: var(--soft); }
+.trip-options [aria-pressed=true] { background: #fff; color: #000; }
+.trip-options [aria-pressed=true] span { color: #55555e; }
+.trip-map { position: relative; height: 210px; margin-top: 12px; border-radius: 22px; overflow: hidden; background: #1c1f26; }
+.trip-map > div { position: absolute; inset: 0; filter: invert(1) hue-rotate(180deg) saturate(.45) brightness(.82) contrast(.88); }
+.trip-map img { position: absolute; max-width: none; }
+.trip-map svg { position: absolute; inset: 0; width: 100%; height: 100%; stroke-width: 5; }
+.trip-map .edge { stroke: #fff; stroke-width: 8.5; }
+.trip-map .foot { stroke: #fff; stroke-width: 3.5; stroke-dasharray: .1 7; }
+.trip-map circle { fill: #fff; stroke: #111114; stroke-width: 2; }
+.trip-map .start { fill: #7ecdf5; stroke: #fff; stroke-width: 3; }
+.trip-map .end { fill: #f6a0be; stroke: #fff; stroke-width: 3; }
+.trip-map > small { position: absolute; right: 8px; bottom: 6px; padding: 1px 7px; border-radius: 9px; background: #000000a6; color: #d6d6dc; font-size: 11px; }
+.trip-sum { display: flex; align-items: baseline; gap: 12px; margin: 14px 2px 12px; }
+.trip-sum strong { font-size: 28px; font-weight: 660; letter-spacing: -.04em; }
+.trip-sum span { color: var(--soft); font-size: 15px; }
+.trip-steps { list-style: none; margin: 0; padding: 0; }
+.trip-steps li { position: relative; display: grid; grid-template-columns: 46px 14px minmax(0, 1fr); gap: 0 12px; align-items: center; min-height: 34px; }
+.trip-steps time { font-size: 15px; font-weight: 600; }
+.trip-steps li > i { width: 14px; height: 14px; border-radius: 50%; border: 3.5px solid var(--l); background: #111114; z-index: 1; }
+.trip-steps .ride > i { justify-self: center; align-self: stretch; width: 5px; height: auto; margin: -12px 0; border: 0; border-radius: 0; background: var(--l); z-index: 0; }
+.trip-steps .on-foot > i { justify-self: center; align-self: stretch; width: 0; height: auto; margin: -6px 0; border: 0; border-left: 3px dotted #6a6a73; border-radius: 0; background: none; z-index: 0; }
+.trip-steps .stop b { font-weight: 600; overflow-wrap: anywhere; }
+.trip-steps .ride span { display: block; padding: 6px 0 10px; }
+.trip-steps .on-foot span { display: flex; align-items: center; gap: 6px; padding: 9px 0; color: var(--soft); font-size: 14.5px; }
+.trip-steps .on-foot svg { width: 18px; height: 18px; }
+.trip-steps em { font-style: normal; font-size: 14.5px; color: var(--soft); }
+.trip-steps small { display: block; margin-top: 4px; font-size: 13.5px; color: var(--faint); }
+.trip-steps u { text-decoration: none; color: #ffab7d; }
+.trip-line { display: inline-block; margin-right: 8px; padding: 2px 9px; border-radius: 8px; font-size: 13.5px; font-weight: 680; }
 
 /* Fenêtre du soir */
 dialog.popup { inset: 0; margin: auto; width: calc(100% - 32px); max-width: 420px; height: fit-content; max-height: min(86dvh, 720px); padding: 20px; border: 1px solid #2f2f3a; border-radius: 30px; background: radial-gradient(120% 260px at 50% 0, #2b2750, #0000), #111114; }

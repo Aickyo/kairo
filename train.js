@@ -33,10 +33,11 @@ export function setKey(value) {
 }
 export const problemNow = () => failed;
 
-async function ask(path) {
+export async function ask(path) {
   const response = await fetch(API + path, { headers: { apikey: key }, signal: AbortSignal.timeout?.(12000) });
   if (response.ok) return response.json();
-  throw Object.assign(new Error('PRIM'), { why: { 401: 'key', 403: 'key', 429: 'limit' }[response.status] ?? 'net' });
+  const said = await response.json().catch(() => null);
+  throw Object.assign(new Error('PRIM'), { id: said?.error?.id, why: { 401: 'key', 403: 'key', 429: 'limit' }[response.status] ?? 'net' });
 }
 async function askTrains() {
   let list = null, stop = '', error = null;
@@ -78,10 +79,10 @@ export function trainBoard() {
   const list = trains(), t = list.find(x => !x.off), after = t ? list.slice(list.indexOf(t) + 1, list.indexOf(t) + 3) : [], min = t ? L.minutesTo(t.at, Date.now()) : 0;
   const info = !t ? '' : isOld() ? `<span class="old">Horaires de ${readAt()}</span>` : `<span class="${t.late > 0 ? 'late' : t.live ? 'live' : ''}">${state(t)}</span>`;
   const wait = !t ? '' : min < 1 ? '<strong class="now">Départ</strong>' : min < 60 ? `<strong>${flaps('min', String(min))}<small>min</small></strong>` : `<strong class="far">${Math.floor(min / 60)} h ${String(min % 60).padStart(2, '0')}</strong>`;
-  const label = t ? `Prochain RER B vers ${wayName()} : ${clock(t.at)}, ${esc(t.to)}, dans ${min} minutes, ${state(t)}${t.track ? `, voie ${esc(t.track)}` : ''}. Voir les suivants` : '';
-  const [text, note, act] = t ? [t.to, '', 'trains'] : !key ? ['À brancher', 'Touche pour ajouter ta clé', 'train-key']
+  const label = t ? `Prochain RER B vers ${wayName()} : ${clock(t.at)}, ${esc(t.to)}, dans ${min} minutes, ${state(t)}${t.track ? `, voie ${esc(t.track)}` : ''}. Chercher un trajet` : '';
+  const [text, note, act] = t ? [t.to, '', 'trip'] : !key ? ['À brancher', 'Touche pour ajouter ta clé', 'train-key']
     : failed === 'key' ? ['Clé refusée', 'Touche pour la corriger', 'train-key'] : failed === 'limit' ? ['En pause', 'Limite du jour atteinte', 'train-retry']
-    : failed ? ['Hors ligne', 'Touche pour réessayer', 'train-retry'] : cache?.at ? ['Pas de départ', 'Touche pour actualiser', 'train-retry'] : ['Un instant', 'Lecture des horaires…', 'train-retry'];
+    : failed ? ['Hors ligne', 'Touche pour réessayer', 'train-retry'] : cache?.at ? ['Pas de départ', 'Touche pour chercher un trajet', 'trip'] : ['Un instant', 'Lecture des horaires…', 'train-retry'];
   return `<section class="board" data-k="board" aria-label="RER B à Villeparisis">
     <div class="board-top"><b class="line-b">B</b><h2>Villeparisis</h2>${alerts().length ? '<span class="alert">Trafic perturbé</span>' : ''}<button type="button" data-act="train-way" aria-label="Vers ${wayName()}. Changer de sens">${wayName()}${SWAP}</button></div>
     <button type="button" class="board-main" data-act="${act}" aria-label="${label || `${text}. ${note}`}">

@@ -184,6 +184,7 @@ const ACTIONS = {
   },
   undrink: () => { L.undrink(app.state, app.today); commit(); },
   routines: () => go(() => { app.tab = 'routines'; app.list = null; }, 1),
+  'set-tab': el => { app.setTab = el.dataset.key; app.render(); scrollTo(0, 0); },
   step: el => { L.setWater(app.state, el.dataset.key, Number(el.dataset.by)); commit(); },
   accept: () => { L.applySuggestion(app.state, L.suggestion(app.state, app.today), app.today); commit(); toast('Horaire décalé'); },
   dismiss: () => { app.state.dismissed[L.suggestion(app.state, app.today).key] = app.today; commit(); },

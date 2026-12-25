@@ -4,6 +4,7 @@ import * as agenda from './agenda.js';
 import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } from './store.js';
 import * as W from './weather.js';
 import * as T from './train.js';
+import { tripView, paintTrip, wakeTrip, TRIP_ACTIONS } from './trip.js';
 import * as S from './health.js';
 import { eventRow, linkChips } from './parts.js';
 import { homeOptions } from './tasks.js';
@@ -51,6 +52,18 @@ export const refreshSheet = () => { if (sheet.open && live) live(); };
 sheet.addEventListener('close', () => { live = null; if (sheet.querySelector('.stage')) { sheet.querySelector('.stage').remove(); S.placeAvatar(); } document.body.append($('#toast')); });
 sheet.addEventListener('cancel', e => { if ($('#welcome')) e.preventDefault(); });
 sheet.addEventListener('click', e => { const r = sheet.getBoundingClientRect(); if (e.target === sheet && !$('#welcome') && (e.clientY < r.top || e.clientX < r.left || e.clientX > r.right || e.clientY > r.bottom)) dismiss(); });
+
+// Le clavier du téléphone recouvre le bas de l'écran : la feuille remonte juste au-dessus.
+const screenNow = window.visualViewport;
+function dodge() {
+  const hidden = document.documentElement.clientHeight - screenNow.height - screenNow.offsetTop, up = document.documentElement.clientHeight - screenNow.height > 100 && screenNow.scale < 1.05;
+  const was = sheet.classList.contains('typing'), { style } = document.documentElement;
+  sheet.classList.toggle('typing', up);
+  style.setProperty('--kb', `${up ? Math.max(0, Math.round(hidden)) : 0}px`);
+  style.setProperty('--seen', up ? `${Math.round(screenNow.height)}px` : '100dvh');
+  if (up && !was && sheet.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
+}
+if (screenNow) { screenNow.addEventListener('resize', dodge); screenNow.addEventListener('scroll', dodge); }
 
 const sheetHead = title => `<div class="sheet-head"><h2 id="sheet-title">${title}</h2><button type="button" class="round" data-act="close" aria-label="Fermer">${ICON.close}</button></div>`;
 const press = (on, act, label, data = '') => `<button type="button" data-act="${act}" aria-pressed="${on}"${data}>${label}</button>`;
@@ -474,6 +487,13 @@ function openWeather() {
     <button type="button" class="quiet wide" data-act="city">Changer de ville</button></div>`);
 }
 
+// Le trajet se redessine lui-même : la saisie en cours n'est jamais coupée.
+function openTrip(wake = true) {
+  openSheet(tripView(sheetHead('Trajet')));
+  paintTrip();
+  if (wake) wakeTrip();
+}
+
 const plain = html => new DOMParser().parseFromString(html.replace(/<(br|\/p)[^>]*>/g, ' '), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
 function openTrains() {
   const list = T.trains().slice(0, 8), now = Date.now();
@@ -482,6 +502,7 @@ function openTrains() {
     ${list.length ? `<ul class="trains">${list.map(t => { const min = L.minutesTo(t.at, now); return `<li class="${t.off ? 'off' : ''}"><b>${T.clock(t.at)}</b><span>${esc(t.to)}<small class="${t.off || t.late ? 'late' : ''}">${T.state(t)}${t.track ? ` · voie ${esc(t.track)}` : ''}</small></span><em>${t.off ? '' : min < 1 ? 'Départ' : min < 60 ? `${min} min` : ''}</em></li>`; }).join('')}</ul>` : '<p class="hint">Aucun départ connu dans ce sens pour le moment.</p>'}
     ${T.alerts().map(a => `<details class="traffic" data-keep="${esc(a.title)}"><summary>${esc(a.title)}</summary><p>${esc(plain(a.text))}</p></details>`).join('')}
     <p class="hint">${T.readAt() ? `Horaires lus à ${T.readAt()}. ` : ''}Données Île-de-France Mobilités.</p>
+    <button type="button" class="quiet wide" data-act="trip">Chercher un trajet</button>
     <button type="button" class="quiet wide" data-act="train-key">Ma clé des horaires</button></div>`, openTrains);
 }
 
@@ -644,7 +665,7 @@ export const SHEET_ACTIONS = {
   display: openDisplay, calendars: openCalendars,
   'health-more': () => ({ nights: openNight, weights: openWeight, water: openWater }[S.current()] ?? openSteps)(), night: openNight, 'night-drop': el => dropNight(el.dataset.day), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
   'steps-guide': openStepsGuide, 'steps-paste': pasteSteps, 'steps-update': () => (/iPhone|iPad/.test(navigator.userAgent) ? S.runShortcut() : pasteSteps()),
-  water: openWater, weather: openWeather, trains: openTrains, 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
+  water: openWater, weather: openWeather, trains: openTrains, trip: () => openTrip(), ...TRIP_ACTIONS(() => openTrip(false)), 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
   'cal-color': el => { palette = palette === el.dataset.id ? '' : el.dataset.id; openAgenda(); },
   'cal-pick': el => { palette = ''; agenda.setPref(el.dataset.id, { color: el.dataset.color }, app.today); app.render(); openAgenda(); },

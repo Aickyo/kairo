@@ -674,13 +674,52 @@ export function readTrains(raw) {
   return list.sort((a, b) => a.at - b.at);
 }
 // Les perturbations de la ligne, dates au format 20261224T104500.
+const ms = s => { const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/.exec(s ?? ''); return m ? new Date(m[1], m[2] - 1, m[3], m[4], m[5]).getTime() : NaN; };
 export function readAlerts(raw) {
-  const ms = s => { const m = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)/.exec(s ?? ''); return m ? new Date(m[1], m[2] - 1, m[3], m[4], m[5]).getTime() : NaN; };
   return (raw?.disruptions ?? []).filter(d => !(d.tags ?? []).includes('Ascenseur')).map(d => {
     const said = name => d.messages?.find(m => m.channel?.name === name)?.text;
     return { title: said('titre') ?? d.severity?.name ?? 'Perturbation', text: said('moteur') ?? said('email') ?? '', on: (d.application_periods ?? []).map(p => [ms(p.begin) || 0, ms(p.end) || 8e15]) };
   });
 }
+/* ---------- Trajets ---------- */
+
+export const readPlaces = raw => (raw?.places ?? []).filter(p => p.id && p.name).map(p => ({ id: p.id, name: p.name }));
+
+const hex = (s, other) => (/^[0-9a-f]{6}$/i.test(s ?? '') ? `#${s}` : other), spot = p => (p?.stop_point?.name ?? p?.name ?? '').replace(/ \([^()]*\)$/, '');
+const TROUBLE = ['NO_SERVICE', 'REDUCED_SERVICE', 'SIGNIFICANT_DELAYS', 'DETOUR', 'MODIFIED_SERVICE'];
+// Chaque trajet devient une suite simple : à pied, en transport, changement.
+export function readJourneys(raw) {
+  const troubles = new Map((raw?.disruptions ?? []).filter(d => TROUBLE.includes(d.severity?.effect) && !(d.tags ?? []).includes('Ascenseur')).map(d => [d.id, d.messages?.find(m => m.channel?.name === 'titre')?.text ?? 'Trafic perturbé']));
+  const seen = new Set(), list = [];
+  for (const j of raw?.journeys ?? []) {
+    const parts = [];
+    let gap = [];
+    const all = j.sections ?? [], minutes = s => Math.round((s.duration ?? 0) / 60), onFoot = s => ['street_network', 'transfer', 'crow_fly'].includes(s.type) && s.transfer_type !== 'stay_in';
+    const flush = (last, next) => {
+      const feet = gap.filter(onFoot), walk = Math.round(feet.reduce((n, s) => n + (s.duration ?? 0), 0) / 60), path = feet.flatMap(s => s.geojson?.coordinates ?? []);
+      if (last && next) parts.push({ kind: 'change', walk, wait: Math.max(0, Math.round((next - last.arr) / 60000) - walk), stay: gap.some(s => s.transfer_type === 'stay_in'), path });
+      else if (walk) parts.push({ kind: 'walk', min: walk, dep: ms(feet[0].departure_date_time), arr: ms(feet.at(-1).arrival_date_time), path });
+      gap = [];
+    };
+    for (const s of all) {
+      const i = s.display_informations;
+      if (!i || !['public_transport', 'on_demand_transport'].includes(s.type)) { gap.push(s); continue; }
+      const dep = ms(s.departure_date_time), arr = ms(s.arrival_date_time), base = ms(s.base_departure_date_time), mode = (i.commercial_mode ?? '').replace('Metro', 'Métro');
+      flush(parts.findLast?.(p => p.kind === 'ride') ?? parts.filter(p => p.kind === 'ride').at(-1), dep);
+      parts.push({ kind: 'ride', label: `${mode} ${i.code ?? ''}`.trim() || i.label || 'Ligne', color: hex(i.color, '#6a6a73'), ink: hex(i.text_color, '#ffffff'), dir: spot({ name: i.direction || i.headsign }), from: spot(s.from), to: spot(s.to), dep, arr,
+        min: minutes(s), stops: Math.max(0, (s.stop_date_times ?? []).length - 1), late: base ? Math.round((dep - base) / 60000) : 0, path: s.geojson?.coordinates ?? [], trouble: (i.links ?? []).map(l => troubles.get(l.id)).find(Boolean) ?? '' });
+    }
+    flush();
+    const rides = parts.filter(p => p.kind === 'ride'), dep = ms(j.departure_date_time), arr = ms(j.arrival_date_time), key = `${dep} ${arr} ${rides.map(p => p.label)}`;
+    if (!dep || !arr || !parts.length || seen.has(key)) continue;
+    seen.add(key);
+    list.push({ dep, arr, min: Math.round((arr - dep) / 60000), rides: rides.length, changes: Math.max(0, rides.length - 1 - parts.filter(p => p.stay).length), walk: parts.reduce((n, p) => n + (p.kind === 'walk' ? p.min : p.walk ?? 0), 0), parts });
+  }
+  return list.sort((a, b) => a.dep - b.dep || a.arr - b.arr);
+}
+// Le trajet montré d'abord : celui qui arrive le premier, ou celui qui part le plus tard si l'heure d'arrivée est fixée.
+export const bestJourney = (list, arrival) => list.reduce((best, j, i) => ((arrival ? j.dep > list[best].dep : j.arr < list[best].arr || (j.arr === list[best].arr && j.dep > list[best].dep)) ? i : best), 0);
+
 export const minutesTo = (at, now) => Math.floor(at / 60000) - Math.floor(now / 60000);
 export const nextTrains = (list, way, now) => (list ?? []).filter(t => t.way === way && minutesTo(t.at, now) >= 0);
 
