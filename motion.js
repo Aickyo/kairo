@@ -3,6 +3,7 @@
 export const calm = matchMedia('(prefers-reduced-motion: reduce)');
 export const EASE = 'cubic-bezier(.2,.8,.2,1)';
 const view = document.querySelector('#view');
+export const scroller = document.querySelector('#scroll'); // la page est fixe : c'est lui qui défile
 
 // Position dans la page, sans tenir compte des animations en cours.
 export function spot(el) {
@@ -22,7 +23,7 @@ export function play(before) {
   const host = view.firstElementChild, from = spot(host);
   const rows = [...view.querySelectorAll('[data-k]')].filter(el => el.offsetHeight).map(el => [el, spot(el)]);
   // Ce qui se passe hors de l'écran n'a pas besoin de bouger.
-  const top = scrollY - 80, low = scrollY + innerHeight + 80, seen = s => s.y < low && s.y + s.h > top;
+  const top = scroller.scrollTop - 80, low = top + innerHeight + 160, seen = s => s.y < low && s.y + s.h > top;
   for (const [el, now] of rows) {
     const old = before.get(el.dataset.k);
     before.delete(el.dataset.k);

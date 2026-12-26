@@ -14,8 +14,11 @@
 * { box-sizing: border-box; margin: 0; -webkit-tap-highlight-color: transparent; }
 [hidden], .none { visibility: hidden; }
 [hidden] { display: none !important; }
+/* La page ne défile pas : seul #scroll défile, le menu reste donc toujours en bas. */
+html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
+#scroll { position: fixed; inset: 0; overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
-body { min-height: 100dvh; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.35; letter-spacing: -.012em; }
+body { background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.35; letter-spacing: -.012em; }
 button, input { font: inherit; letter-spacing: inherit; color: inherit; }
 button { border: 0; background: none; padding: 0; cursor: pointer; touch-action: manipulation; }
 ul { list-style: none; padding: 0; }
@@ -27,7 +30,7 @@ h2 { font-size: 18px; font-weight: 620; letter-spacing: -.025em; }
 time, .score, .week strong, .days { font-variant-numeric: tabular-nums; }
 
 /* Page */
-#view { touch-action: pan-y pinch-zoom; overflow-x: clip; min-height: 100dvh; max-width: 1040px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px calc(var(--safe-b) + 112px); }
+#view { touch-action: pan-y pinch-zoom; overflow-x: clip; min-height: 100%; max-width: 1040px; margin: 0 auto; padding: calc(env(safe-area-inset-top, 0px) + 20px) 16px calc(var(--safe-b) + 112px); }
 .head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 0 4px 18px; }
 .head > div:first-child { min-width: 0; }
 .head p { color: var(--soft); font-size: 14px; margin-bottom: 2px; }
@@ -129,7 +132,7 @@ details { margin: 18px 4px 0; }
 .s-inbox { color: #6ea8ff; } .s-today { color: #f2cf66; } .s-planned { color: #f6819e; } .s-urgent { color: #ff9150; } .s-all { color: #b8b8c0; } .s-done { color: #7cc5a2; }
 .pie { width: 22px; height: 22px; border-radius: 50%; margin: 0 1px; flex: none; border: 2px solid #6ea8ff; background: conic-gradient(#6ea8ff var(--p), #0000 0) content-box; padding: 2px; }
 /* Barre du haut : toujours là, le titre y monte au défilement */
-.bar-top { position: sticky; z-index: 3; top: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 8px; margin: calc(-20px - env(safe-area-inset-top, 0px)) -16px 10px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px 6px 8px; background: #000000f0; border-bottom: 1px solid #0000; transition: border-color .2s; }
+.bar-top { position: sticky; z-index: 3; top: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr); align-items: center; gap: 8px; margin: calc(-20px - env(safe-area-inset-top, 0px)) -16px 10px; padding: calc(env(safe-area-inset-top, 0px) + 6px) 12px 6px 8px; background: #000; border-bottom: 1px solid #0000; transition: border-color .2s; }
 .back { min-width: 0; min-height: 44px; justify-self: start; max-width: 100%; display: flex; align-items: center; gap: 2px; padding-right: 10px; font-size: 16px; font-weight: 540; color: #6ea8ff; }
 .back span, .bar-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .back:active { opacity: .55; }
@@ -595,6 +598,15 @@ dialog .set-box .round { background: #2a2a2f; }
 /* Navigation */
 #nav { position: fixed; z-index: 5; left: 50%; bottom: calc(max(var(--safe-b), 10px) + 2px); transform: translateX(-50%); width: min(calc(100% - 24px), 440px); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); align-items: center; padding: 6px; border-radius: 32px;
   background: #131316f2; border: 1px solid #ffffff1a; }
+#nav, #nav button { touch-action: none; }
+/* Le contenu s'efface derrière l'heure du téléphone, en haut, et derrière le menu, en bas. */
+#scroll::before, #scroll::after { content: ''; position: fixed; z-index: 3; left: 0; right: 0; pointer-events: none; }
+#scroll::before { top: 0; height: calc(env(safe-area-inset-top, 0px) + 10px); background: linear-gradient(#000 70%, #0000); opacity: 0; transition: opacity .2s; }
+.scrolled #scroll::before { opacity: 1; }
+#scroll::after { bottom: 0; height: calc(max(var(--safe-b), 10px) + 62px); background: linear-gradient(#0000, #000 62%); }
+.keys #scroll::after { display: none; }
+/* Pendant la saisie, le clavier prend la place du menu. */
+.keys #nav, .keys #fab { visibility: hidden; }
 #nav button { min-height: 52px; display: grid; justify-items: center; align-content: center; gap: 2px; color: var(--faint); font-size: 11.5px; font-weight: 520; border-radius: 24px; }
 #nav [aria-current] { color: #fff; }
 .logo { display: none; }
@@ -779,7 +791,7 @@ dialog.shop .sheet-head::before { display: none; }
 .plan .map-names b, .map-names b { box-shadow: 0 1px 6px #0006; }
 
 /* Fêtes */
-body[data-feast] { background: radial-gradient(75% 300px at 12% 0, var(--glow), #0000), radial-gradient(75% 340px at 92% 40px, var(--glow-2), #0000), #000; }
+body[data-feast] #scroll { background: radial-gradient(75% 300px at 12% 0, var(--glow), #0000), radial-gradient(75% 340px at 92% 40px, var(--glow-2), #0000), #000; background-attachment: local; }
 .head p .spectrum { display: inline-block; font-weight: 640; }
 .garland { stroke: none; stroke-width: 1; position: absolute; z-index: 1; left: 0; top: 0; width: 100%; height: auto; pointer-events: none; }
 .hang { transform-origin: 0 0; animation: hang 2s ease-in-out infinite alternate; animation-iteration-count: 7; }
@@ -929,7 +941,9 @@ code { font-size: .92em; background: #232328; padding: 1px 6px; border-radius: 6
   #nav [aria-current] { background: var(--raised); }
   #fab { right: 32px; bottom: 32px; }
   .steps-page { height: calc(100dvh - 100px); }
-  body { padding-left: 212px; }
+  #scroll { left: 212px; }
+  #scroll::after { display: none; }
+  .keys #nav { visibility: visible; }
   #view { padding: 40px 32px 60px; }
   h1 { font-size: 42px; }
   .hero { min-height: 260px; padding: 20px; }

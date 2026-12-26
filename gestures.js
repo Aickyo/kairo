@@ -2,7 +2,7 @@
 import * as L from './logic.js';
 import { app, $, commit, toast, snapshot, undoTo } from './store.js';
 import { editing } from './tasks.js';
-import { calm, EASE, spot, behind } from './motion.js';
+import { scroller, calm, EASE, spot, behind } from './motion.js';
 import { rowUnder } from './plus.js';
 
 const view = $('#view');
@@ -114,7 +114,7 @@ function closeLine({ el, inner, label, dx, act }, ok) {
 
 function lift() {
   const { item } = g, type = item.parentElement.dataset.sort, base = spot(item), slots = [];
-  Object.assign(g, { kind: 'lift', on: true, base, cy: g.y, grab: g.y + scrollY - base.y });
+  Object.assign(g, { kind: 'lift', on: true, base, cy: g.y, grab: g.y + scroller.scrollTop - base.y });
   // Chaque endroit où la ligne peut être posée, et le haut qu'elle y aurait.
   for (const ul of view.querySelectorAll(`[data-sort="${type}"]`)) {
     const rows = [...ul.children].filter(x => x !== item);
@@ -132,7 +132,7 @@ function lift() {
   scrollEdges();
 }
 function follow() {
-  const { base, item, slots, others } = g, type = item.parentElement.dataset.sort, top = g.cy + scrollY - g.grab;
+  const { base, item, slots, others } = g, type = item.parentElement.dataset.sort, top = g.cy + scroller.scrollTop - g.grab;
   const lands = s => (s.y > base.y ? s.y - base.h : s.y);
   item.style.transform = `translateY(${top - base.y}px) scale(1.03)`;
   // Sur un projet ou un domaine, la ligne se range dedans ; sinon elle se glisse entre deux autres.
@@ -148,11 +148,11 @@ function follow() {
 function scrollEdges() {
   if (g?.kind !== 'lift') return;
   const step = g.cy < 90 ? -7 : g.cy > innerHeight - 130 ? 7 : 0;
-  if (step) { scrollBy(0, step); follow(); }
+  if (step) { scroller.scrollTop += step; follow(); }
   requestAnimationFrame(scrollEdges);
 }
 function land({ item, slot, home, others, base, cy, grab, into }, ok) {
-  const { state } = app, before = snapshot(), type = item.parentElement.dataset.sort, { id } = item.dataset, top = cy + scrollY - grab;
+  const { state } = app, before = snapshot(), type = item.parentElement.dataset.sort, { id } = item.dataset, top = cy + scroller.scrollTop - grab;
   item.classList.remove('lifted', 'aimed');
   into?.el.classList.remove('into');
   item.style.transform = '';

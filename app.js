@@ -15,7 +15,7 @@ import { THEMES, createFlurry } from './feast.js';
 import { initGestures, holdLists, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
 import { morph } from './morph.js';
-import { calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
+import { scroller, calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
 
 const flurry = createFlurry(), hero = createHero(), busy = () => gesturing() || adding();
 const VIEWS = { today: viewToday, calendar: viewCalendar, tasks: viewTasks, health: viewHealth, routines: viewRoutines, settings: viewSettings };
@@ -118,18 +118,18 @@ app.onSave = function updateBadge() {
 const places = new Map(), place = () => `${app.tab}/${app.list}`;
 function go(change, from = 0) {
   const old = $('#view').firstElementChild, rect = old.getBoundingClientRect();
-  places.set(place(), scrollY);
+  places.set(place(), scroller.scrollTop);
   change();
   if (!app.list) app.trail = [];
   clearSearch();
   app.render();
-  scrollTo(0, from < 0 ? places.get(place()) ?? 0 : 0);
+  scroller.scrollTop = from < 0 ? places.get(place()) ?? 0 : 0;
   markScroll();
   if (from && innerWidth < 900 && !calm.matches) slide(old, rect, from); else arrive(from * 40);
 }
 // Le titre passe dans la barre du haut quand il sort de l'écran.
-const markScroll = () => document.body.classList.toggle('scrolled', scrollY > 58);
-addEventListener('scroll', markScroll, { passive: true });
+const markScroll = () => document.body.classList.toggle('scrolled', scroller.scrollTop > 58);
+scroller.addEventListener('scroll', markScroll, { passive: true });
 
 // La page précédente, posée sous le doigt pendant un retour depuis le bord.
 function under(button) {
@@ -139,7 +139,7 @@ function under(button) {
   page.innerHTML = VIEWS[app.tab]();
   const top = places.get(place()) ?? 0;
   Object.assign(app, { tab, list, trail });
-  const box = layer(page.firstElementChild, { left: rect.left, top: rect.top + scrollY - top, width: rect.width });
+  const box = layer(page.firstElementChild, { left: rect.left, top: rect.top + scroller.scrollTop - top, width: rect.width });
   growAll();
   return box;
 }
@@ -232,7 +232,7 @@ const ACTIONS = {
   },
   undrink: () => { L.undrink(app.state, app.today); commit(); },
   routines: () => go(() => { app.tab = 'routines'; app.list = null; }, 1),
-  'set-tab': el => { app.setTab = el.dataset.key; app.render(); scrollTo(0, 0); },
+  'set-tab': el => { app.setTab = el.dataset.key; app.render(); scroller.scrollTop = 0; },
   step: el => { L.setWater(app.state, el.dataset.key, Number(el.dataset.by)); commit(); },
   accept: () => { L.applySuggestion(app.state, L.suggestion(app.state, app.today), app.today); commit(); toast('Horaire décalé'); },
   dismiss: () => { app.state.dismissed[L.suggestion(app.state, app.today).key] = app.today; commit(); },

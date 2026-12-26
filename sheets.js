@@ -10,7 +10,7 @@ import * as S from './health.js';
 import { shopView, paintShop, SHOP_ACTIONS } from './shop.js';
 import { eventRow, linkChips } from './parts.js';
 import { homeOptions, everyOptions } from './tasks.js';
-import { calm, EASE } from './motion.js';
+import { scroller, calm, EASE } from './motion.js';
 import { agendaStatus, displayToggles, stepper } from './settings.js';
 
 const sheet = $('#sheet');
@@ -58,10 +58,34 @@ sheet.addEventListener('click', e => { const r = sheet.getBoundingClientRect(); 
 
 // Le clavier du téléphone recouvre le bas de l'écran : la feuille remonte juste au-dessus.
 const screenNow = window.visualViewport;
+// iOS laisse parfois la page décalée ou trop courte quand le clavier se ferme ou au retour dans l'application : on la remet en place.
+const tallest = {}; // la plus grande hauteur vue pour chaque largeur d'écran
+let settling = 0;
+function straighten() {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || screenNow?.scale > 1.05) return;
+  document.body.classList.remove('keys');
+  const root = document.documentElement;
+  if (scrollX || scrollY || screenNow?.offsetTop > 0) { scrollTo(0, 0); root.scrollTop = document.body.scrollTop = 0; }
+  const best = tallest[innerWidth] = Math.max(tallest[innerWidth] ?? 0, innerHeight);
+  if (best - innerHeight < 20 || sheet.open) return;
+  const { scrollTop } = scroller; // relire la hauteur de l'écran oblige à le recomposer
+  document.body.style.display = 'none';
+  void root.offsetHeight;
+  document.body.style.display = '';
+  scroller.scrollTop = scrollTop;
+  delete tallest[innerWidth];
+}
+function settle() { clearTimeout(settling); requestAnimationFrame(straighten); settling = setTimeout(straighten, 350); }
+straighten();
+document.addEventListener('focusout', () => setTimeout(settle, 60));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) settle(); });
+for (const name of ['pageshow', 'orientationchange', 'scroll']) addEventListener(name, settle, { passive: true });
 function dodge() {
   const hidden = document.documentElement.clientHeight - screenNow.height - screenNow.offsetTop, up = document.documentElement.clientHeight - screenNow.height > 100 && screenNow.scale < 1.05;
   const was = sheet.classList.contains('typing'), { style } = document.documentElement;
   sheet.classList.toggle('typing', up);
+  document.body.classList.toggle('keys', up);
+  if (!up) settle();
   style.setProperty('--kb', `${up ? Math.max(0, Math.round(hidden)) : 0}px`);
   style.setProperty('--seen', up ? `${Math.round(screenNow.height)}px` : '100dvh');
   if (up && !was && sheet.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
@@ -687,7 +711,7 @@ export const SHEET_ACTIONS = {
     sheet.close();
     Object.assign(app, { feast: el.dataset.key, tab: 'today', list: null });
     app.render();
-    scrollTo(0, 0);
+    scroller.scrollTop = 0;
     toast(`Aperçu : ${THEMES[app.feast].name}`, () => { app.feast = ''; app.render(); });
   },
   display: openDisplay, calendars: openCalendars,

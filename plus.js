@@ -1,5 +1,6 @@
 // Le bouton + de l'onglet Tâches : un menu pour tout créer, ou à faire glisser jusqu'à l'endroit voulu.
 import { app, $, esc, ICON, LISTS } from './store.js';
+import { scroller } from './motion.js';
 
 const view = $('#view'), nav = $('#nav'), fab = $('#fab');
 fab.innerHTML = ICON.plus;
@@ -134,6 +135,6 @@ function scrollEdges() {
   const low = innerHeight - 190;
   if (d.cy < low - 30) d.free = true;
   const step = d.cy < 90 ? -7 : d.free && d.cy > low && d.cy < innerHeight - 100 ? 7 : 0;
-  if (step) { scrollBy(0, step); aim(); }
+  if (step) { scroller.scrollTop += step; aim(); }
   requestAnimationFrame(scrollEdges);
 }
