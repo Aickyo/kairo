@@ -33,6 +33,7 @@ function openSheet(html, redraw = null, popup = false) {
 }
 // Fermer en douceur : la feuille redescend. from : où le doigt l'a laissée.
 function dismiss(from = 0) {
+  if (sheet.matches('.find')) { document.activeElement?.blur(); return sheet.close(); }
   if (sheet.matches('.popup') && !calm.matches) {
     sheet.animate([{}, { transform: 'scale(.94)', opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
     return void setTimeout(() => { sheet.getAnimations().forEach(a => a.cancel()); sheet.close(); }, 150);
@@ -361,7 +362,8 @@ export function openWelcome() {
 /* ---------- Recherche partout, nouveautés ---------- */
 
 export function openFind() {
-  openSheet(findView(sheetHead));
+  openSheet(findView());
+  sheet.scrollTop = 0;
   $('#find-q').focus({ preventScroll: true });
 }
 const openNews = () => openSheet(`<div class="sheet-body">${sheetHead('Nouveautés')}${NEWS.map(([v, list], i) => `<section class="news"><h3>Version ${v}${i ? '' : '<small>La tienne</small>'}</h3><ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}</div>`);

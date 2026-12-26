@@ -948,16 +948,34 @@ dialog.popup .sheet-head::before { display: none; }
 .quote-marks { display: grid; grid-template-columns: 1fr 1fr; }
 .quote-marks dt { font-size: 13px; color: var(--soft); }
 .quote-marks dd { font-weight: 600; font-variant-numeric: tabular-nums; }
-dialog.find { inset: var(--pan, 0px) 0 auto; height: var(--seen, 100dvh); max-height: none; border: 0; border-radius: 0; background: #000; padding: calc(env(safe-area-inset-top, 0px) + 12px) 0 0; overflow: hidden; }
-dialog.find .sheet-head::before { display: none; }
-#find { height: 100%; grid-template-rows: auto auto minmax(0, 1fr); gap: 14px; }
-#find > :not(#find-out) { margin: 0 18px; }
-#find-out { display: grid; align-content: start; gap: 18px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 18px calc(var(--safe-b) + 24px); }
-#find-out h3 { margin: 0 0 8px 4px; padding: 0; border: 0; min-height: 0; font-size: 14px; font-weight: 560; letter-spacing: 0; color: var(--soft); }
-#find-out .set-row > span { overflow: hidden; }
-#find-out .box { flex: none; width: 20px; height: 20px; border: 1.5px solid #6a6a73; border-radius: 6px; }
-#find-out .cal-dot { margin: 0 4px; }
-#find-out .done > span { color: var(--soft); }
+/* La recherche couvre tout l'écran et ne change jamais de taille : quand le clavier monte, seule la fin de la liste s'allonge. */
+dialog.find { inset: 0 0 auto; height: 100vh; height: 100lvh; max-width: none; max-height: none; border: 0; border-radius: 0; background: #000; padding: calc(env(safe-area-inset-top, 0px) + var(--pan, 0px) + 8px) 0 0; overflow: hidden; }
+dialog.find[open] { animation: veil .18s ease-out; }
+dialog.find::backdrop { background: #000; }
+@keyframes veil { from { opacity: 0; } }
+#find { height: 100%; max-width: 640px; margin: 0 auto; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+.find-top { display: flex; align-items: center; gap: 4px; padding: 0 6px 10px 16px; }
+.find-top .search { flex: 1; min-width: 0; margin: 0; }
+.find-top .search:focus-within { box-shadow: none; }
+.find-top input { flex: 1; width: 100%; min-width: 0; font-size: 17px; -webkit-appearance: none; appearance: none; }
+.find-top input::-webkit-search-decoration, .find-top input::-webkit-search-cancel-button { display: none; -webkit-appearance: none; }
+.find-top > button { flex: none; min-height: 44px; padding: 0 10px; font-size: 16px; font-weight: 540; color: #6ea8ff; }
+#find-out { overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 16px calc(var(--kb, 0px) + var(--safe-b) + 40px); }
+#find-out h3 { margin: 18px 0 2px; padding: 0; border: 0; min-height: 0; font-size: 14px; font-weight: 600; letter-spacing: 0; color: var(--soft); }
+#find-out section:first-child h3 { margin-top: 6px; }
+.hit { width: 100%; min-height: 58px; padding: 8px 0; display: grid; grid-template-columns: 24px minmax(0, 1fr); align-items: center; gap: 12px; text-align: left; }
+.hit + .hit { box-shadow: inset 0 1px #1f1f23; }
+.hit:active { opacity: .55; }
+.hit > :first-child { justify-self: center; color: var(--soft); }
+.hit > svg { width: 21px; height: 21px; }
+.hit > .box { width: 20px; height: 20px; border: 1.5px solid #6a6a73; border-radius: 6px; }
+.hit > .cal-dot { width: 12px; height: 12px; }
+.hit b, .hit small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit b { font-size: 16px; font-weight: 540; }
+.hit small { margin-top: 1px; font-size: 13.5px; color: var(--soft); }
+.hit mark { background: none; color: #8fbaff; }
+.hit.past b { color: var(--soft); }
+.find-none { padding: 56px 20px; text-align: center; color: var(--soft); font-size: 15px; line-height: 1.5; }
 .news h3 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; padding: 0; border: 0; min-height: 0; font-size: 17px; font-weight: 620; }
 .news h3 small { font-size: 13px; font-weight: 500; color: var(--soft); }
 .news ul { display: grid; gap: 5px; padding-left: 18px; list-style: disc; color: #d0d0d6; }

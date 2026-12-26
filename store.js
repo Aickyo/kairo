@@ -2,7 +2,7 @@
 import * as L from './logic.js';
 
 // La version affichée dans les réglages : la même que le message « version X » envoyé sur GitHub.
-export const VERSION = '6.31';
+export const VERSION = '6.32';
 const STORE = 'kairo:v1';
 export const $ = selector => document.querySelector(selector);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
