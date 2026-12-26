@@ -948,10 +948,11 @@ dialog.popup .sheet-head::before { display: none; }
 .quote-marks { display: grid; grid-template-columns: 1fr 1fr; }
 .quote-marks dt { font-size: 13px; color: var(--soft); }
 .quote-marks dd { font-weight: 600; font-variant-numeric: tabular-nums; }
-#find { min-height: min(620px, 78dvh); align-content: start; }
-.typing #find { min-height: 0; }
-#find .search { margin: 0; }
-#find-out { display: grid; gap: 18px; }
+dialog.find { inset: var(--pan, 0px) 0 auto; height: var(--seen, 100dvh); max-height: none; border: 0; border-radius: 0; background: #000; padding: calc(env(safe-area-inset-top, 0px) + 12px) 0 0; overflow: hidden; }
+dialog.find .sheet-head::before { display: none; }
+#find { height: 100%; grid-template-rows: auto auto minmax(0, 1fr); gap: 14px; }
+#find > :not(#find-out) { margin: 0 18px; }
+#find-out { display: grid; align-content: start; gap: 18px; overflow-y: auto; overscroll-behavior: contain; padding: 4px 18px calc(var(--safe-b) + 24px); }
 #find-out h3 { margin: 0 0 8px 4px; padding: 0; border: 0; min-height: 0; font-size: 14px; font-weight: 560; letter-spacing: 0; color: var(--soft); }
 #find-out .set-row > span { overflow: hidden; }
 #find-out .box { flex: none; width: 20px; height: 20px; border: 1.5px solid #6a6a73; border-radius: 6px; }

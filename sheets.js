@@ -27,6 +27,7 @@ function openSheet(html, redraw = null, popup = false) {
   document.body.append(toastEl);
   sheet.innerHTML = html;
   sheet.classList.toggle('shop', !!$('#shop')); // plein écran
+  sheet.classList.toggle('find', !!$('#find')); // plein écran, champ en haut : le clavier ne peut pas le couvrir
   if (!sheet.open) sheet.showModal(); else sheet.append(toastEl);
   sheet.scrollTop = scroll;
 }
@@ -98,10 +99,13 @@ function dodge() {
   document.body.classList.toggle('keys', up);
   if (!up) settle();
   style.setProperty('--kb', `${up ? Math.max(0, Math.round(hidden)) : 0}px`);
+  style.setProperty('--pan', `${up ? Math.max(0, Math.round(screenNow.offsetTop)) : 0}px`);
   style.setProperty('--seen', up ? `${Math.round(screenNow.height)}px` : '100dvh');
   if (up && !was && sheet.contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
 }
 if (screenNow) { screenNow.addEventListener('resize', dodge); screenNow.addEventListener('scroll', dodge); }
+// iOS décale parfois la page sans prévenir quand le clavier monte : on remesure.
+if (screenNow) sheet.addEventListener('focusin', e => { if (e.target.matches('input, textarea')) for (const ms of [150, 400, 800]) setTimeout(dodge, ms); });
 
 const sheetHead = title => `<div class="sheet-head"><h2 id="sheet-title">${title}</h2><button type="button" class="round" data-act="close" aria-label="Fermer">${ICON.close}</button></div>`;
 const press = (on, act, label, data = '') => `<button type="button" data-act="${act}" aria-pressed="${on}"${data}>${label}</button>`;
@@ -358,7 +362,7 @@ export function openWelcome() {
 
 export function openFind() {
   openSheet(findView(sheetHead));
-  $('#find-q').focus();
+  $('#find-q').focus({ preventScroll: true });
 }
 const openNews = () => openSheet(`<div class="sheet-body">${sheetHead('Nouveautés')}${NEWS.map(([v, list], i) => `<section class="news"><h3>Version ${v}${i ? '' : '<small>La tienne</small>'}</h3><ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}</div>`);
 
