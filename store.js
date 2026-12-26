@@ -1,6 +1,8 @@
 // État partagé, enregistrement et petits outils d'affichage.
 import * as L from './logic.js';
 
+// La version affichée dans les réglages : la même que le message « version X » envoyé sur GitHub.
+export const VERSION = '6.29';
 const STORE = 'kairo:v1';
 export const $ = selector => document.querySelector(selector);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

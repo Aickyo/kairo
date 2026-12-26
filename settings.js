@@ -1,6 +1,6 @@
 // L'onglet Réglages : tout ce qui se règle, au même endroit.
 import * as L from './logic.js';
-import { app, esc, ICON, LISTS } from './store.js';
+import { app, $, esc, ICON, LISTS, VERSION } from './store.js';
 import * as agenda from './agenda.js';
 import { head, toggle } from './parts.js';
 import { hasKey } from './train.js';
@@ -31,6 +31,21 @@ export function agendaStatus() {
   return Date.now() - syncedAt > 86400000 ? `<span class="warn">Dernière lecture le ${when}. La tâche « Agenda » semble arrêtée : relance-la dans l'onglet Actions de GitHub.</span>` : `Dernière lecture le ${when}.`;
 }
 
+/* ---------- Version ---------- */
+
+let online = '', checked = 0; // la dernière version publiée sur GitHub
+const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number)); return (x[0] - y[0] || x[1] - y[1]) > 0; };
+const versionNote = () => (!online ? '' : newer(online, VERSION) ? `La version ${online} est sur GitHub. Elle s'installera toute seule : ferme et rouvre Kairo dans quelques minutes.` : 'À jour : c\'est la dernière version sur GitHub.');
+async function checkVersion() {
+  if (!agenda.repo() || Date.now() - checked < 5 * 60000) return;
+  checked = Date.now();
+  try {
+    const list = await (await fetch(`https://api.github.com/repos/${agenda.repo()}/commits?per_page=10`, { signal: AbortSignal.timeout?.(12000) })).json();
+    online = list.map(c => /^version (\d+\.\d+)/i.exec(c.commit.message)?.[1]).find(Boolean) ?? online;
+  } catch { checked = 0; } // hors ligne : on réessaiera
+  if ($('#version-note')) $('#version-note').textContent = versionNote();
+}
+
 export function viewSettings() {
   const { state } = app, calendars = agenda.list();
   const notif = !('Notification' in window) ? 'none' : Notification.permission;
@@ -40,7 +55,8 @@ export function viewSettings() {
     general: ['Général', () => group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)
       + group('Rappels', link('ics', 'Ajouter mes rappels au Calendrier') + (notif === 'default' ? link('notify', 'Activer la pastille et les notifications') : ''),
       `Le téléphone sonne ainsi même quand Kairo est fermé. Refais-le quand tu changes un horaire, en supprimant l'ancien événement. ${notifHint}`)
-      + group('Données', link('backup', 'Enregistrer une copie', state.backup.last ? L.toDate(state.backup.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Jamais') + link('restore', 'Restaurer une copie') + show('home:backup', 'Me le rappeler chaque mois') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tout reste sur cet appareil. Sur iPhone, choisis « Enregistrer dans Fichiers », puis iCloud Drive.')],
+      + group('Données', link('backup', 'Enregistrer une copie', state.backup.last ? L.toDate(state.backup.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Jamais') + link('restore', 'Restaurer une copie') + show('home:backup', 'Me le rappeler chaque mois') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tout reste sur cet appareil. Sur iPhone, choisis « Enregistrer dans Fichiers », puis iCloud Drive.')
+      + `<section class="set"><h2>À propos</h2><div class="set-box"><div class="set-row"><span>Version</span><em>${VERSION}</em></div></div><p class="hint" id="version-note">${versionNote()}</p></section>`],
     home: ['Accueil', () => group('Ce qui s\'affiche', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:rer', 'RER B à Villeparisis') + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))
       + group('Thèmes de fête', show('feasts', 'Changer de thème les jours de fête') + link('feasts', 'Prochaines fêtes'), "Noël, Nouvel An, Pâques, Halloween… L'accueil s'habille tout seul et te prévient des jours fériés.")
       + group('Fenêtre du soir', show('evening', "L'ouvrir chaque soir") + stepper('eveningAt', 'À partir de', `${state.eveningAt} h`, 1) + show('evening:sp500', 'Cours du S&P 500') + link('review-day', 'La voir maintenant'), 'Le bilan de ta journée, le S&P 500, puis la météo, les rendez-vous et les tâches de demain.')
@@ -53,6 +69,7 @@ export function viewSettings() {
       + group('Eau', stepper('waterGoal', 'Objectif par jour', L.liters(state.waterGoal), 250) + stepper('waterGlass', "Taille d'un verre", `${state.waterGlass} ml`, 50))],
   };
   const now = pages[app.setTab] ? app.setTab : 'general';
+  if (now === 'general') checkVersion();
   return `<div class="narrow">${head('', 'Réglages')}
     <div class="set-tabs" role="group" aria-label="Parties des réglages">${Object.entries(pages).map(([id, [label]]) => `<button type="button" data-act="set-tab" data-key="${id}" aria-pressed="${id === now}">${label}</button>`).join('')}</div>
     ${pages[now][1]()}</div>`;

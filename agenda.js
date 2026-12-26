@@ -42,7 +42,7 @@ export function newKey() {
 export const validKey = key => /^[\w-]{43}$/.test(key);
 
 // https://pseudo.github.io/depot/ → fichier brut de la branche « agenda » du même dépôt.
-function repo() {
+export function repo() {
   const user = /^([\w-]+)\.github\.io$/.exec(location.hostname)?.[1];
   return user ? `${user}/${location.pathname.split('/')[1] || location.hostname}` : '';
 }

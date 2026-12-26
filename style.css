@@ -270,6 +270,7 @@ summary span { font-weight: 400; margin-left: 6px; }
 .then { margin-left: auto; display: flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; }
 .then u { width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
 @media (max-width: 350px) { .board { padding: 9px 12px 11px; } .alert { font-size: 0; width: 9px; height: 9px; border-radius: 50%; background: #ffb27d; } .board-info { font-size: 13px; gap: 8px; } }
+.rer { min-height: min(600px, 74dvh); align-content: start; }
 .trains li { display: flex; align-items: center; gap: 14px; min-height: 58px; border-bottom: 1px solid var(--line); }
 .trains b { font-size: 20px; font-weight: 640; font-variant-numeric: tabular-nums; color: #ffd45e; }
 .trains span { flex: 1; min-width: 0; }

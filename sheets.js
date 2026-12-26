@@ -547,10 +547,13 @@ function openFeasts() {
     <p class="hint">Touche une fête pour voir son thème sur l'accueil.</p></div>`);
 }
 
+// La fenêtre du RER : les prochains départs dans le sens du widget (Paris par défaut), ou un trajet.
+const rerTabs = now => `<div class="segmented">${press(now === 'trains', 'trains', `Vers ${T.wayName()}`)}${press(now === 'trip', 'trip', 'Faire un trajet')}</div>`;
 // Le trajet se redessine lui-même : la saisie en cours n'est jamais coupée.
 function openTrip(wake = true) {
   if (wake) freshTrip();
-  openSheet(tripView(sheetHead));
+  if ($('#trains')) sheet.scrollTop = 0;
+  openSheet(tripView(sheetHead, rerTabs('trip')));
   paintTrip();
   if (wake) wakeTrip();
 }
@@ -558,13 +561,11 @@ function openTrip(wake = true) {
 const plain = html => new DOMParser().parseFromString(html.replace(/<(br|\/p)[^>]*>/g, ' '), 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
 function openTrains() {
   const list = T.trains().slice(0, 8), now = Date.now();
-  openSheet(`<div class="sheet-body">${sheetHead('RER B, Villeparisis')}
-    <div class="segmented">${['paris', 'mitry'].map(w => press(T.way() === w, 'train-to', `Vers ${T.wayName(w)}`, ` data-way="${w}"`)).join('')}</div>
+  if ($('#trip')) sheet.scrollTop = 0;
+  openSheet(`<div class="sheet-body rer" id="trains">${sheetHead('RER et trajets')}${rerTabs('trains')}
     ${list.length ? `<ul class="trains">${list.map(t => { const min = L.minutesTo(t.at, now); return `<li class="${t.off ? 'off' : ''}"><b>${T.clock(t.at)}</b><span>${esc(t.to)}<small class="${t.off || t.late ? 'late' : ''}">${T.state(t)}${t.track ? ` · voie ${esc(t.track)}` : ''}</small></span><em>${t.off ? '' : min < 1 ? 'Départ' : min < 60 ? `${min} min` : ''}</em></li>`; }).join('')}</ul>` : '<p class="hint">Aucun départ connu dans ce sens pour le moment.</p>'}
     ${T.alerts().map(a => `<details class="traffic" data-keep="${esc(a.title)}"><summary>${esc(a.title)}</summary><p>${esc(plain(a.text))}</p></details>`).join('')}
-    <p class="hint">${T.readAt() ? `Horaires lus à ${T.readAt()}. ` : ''}Données Île-de-France Mobilités.</p>
-    <button type="button" class="quiet wide" data-act="trip">Chercher un trajet</button>
-    <button type="button" class="quiet wide" data-act="train-key">Ma clé des horaires</button></div>`, openTrains);
+    <p class="hint">${T.readAt() ? `Horaires lus à ${T.readAt()}. ` : ''}Données Île-de-France Mobilités.</p></div>`, openTrains);
 }
 
 function openTrainKey(message = '') {
@@ -734,7 +735,7 @@ export const SHEET_ACTIONS = {
   display: openDisplay, calendars: openCalendars,
   'health-more': () => ({ nights: openNight, weights: openWeight, water: openWater }[S.current()] ?? openSteps)(), night: openNight, 'night-drop': el => dropNight(el.dataset.day), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
   'steps-guide': openStepsGuide, 'steps-paste': pasteSteps, 'steps-update': () => (/iPhone|iPad/.test(navigator.userAgent) ? S.runShortcut() : pasteSteps()),
-  water: openWater, weather: openWeather, trains: openTrains, trip: () => openTrip(), ...SHOP_ACTIONS(() => openSheet(shopView(sheetHead), paintShop)), ...TRIP_ACTIONS(() => openTrip(false)), 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, 'train-to': el => { T.setWay(el.dataset.way); app.render(); }, city: () => { cities = []; openCity(); }, locate,
+  water: openWater, weather: openWeather, trains: openTrains, trip: () => openTrip(), ...SHOP_ACTIONS(() => openSheet(shopView(sheetHead), paintShop)), ...TRIP_ACTIONS(() => openTrip(false)), 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
   'cal-color': el => { palette = palette === el.dataset.id ? '' : el.dataset.id; openAgenda(); },
   'cal-pick': el => { palette = ''; agenda.setPref(el.dataset.id, { color: el.dataset.color }, app.today); app.render(); openAgenda(); },

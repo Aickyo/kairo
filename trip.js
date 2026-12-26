@@ -2,7 +2,7 @@
 // Mêmes service et clé que les horaires du RER (Île-de-France Mobilités).
 import * as L from './logic.js';
 import { app, $, esc, plural, toast, ICON } from './store.js';
-import { ask, clock, hasKey, alerts } from './train.js';
+import { ask, clock, hasKey } from './train.js';
 import { showMap } from './map.js';
 
 const STORE = 'kairo:trajets', STATION = { id: 'stop_area:IDFM:68916', name: 'Villeparisis - Mitry-le-Neuf' };
@@ -21,16 +21,16 @@ const WALK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4.
 const long = min => (min < 60 ? `${min} min` : L.duration(min));
 const field = (id, label, value) => `<input id="trip-${id}" value="${esc(value)}" placeholder="${label}" aria-label="${label}" maxlength="120" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search">`;
 
-export function tripView(sheetHead) {
+// tabs : les onglets de la fenêtre du RER, sous le titre.
+export function tripView(sheetHead, tabs) {
   if (naming) return nameView(sheetHead);
   const chip = (id, label) => `<button type="button" data-act="trip-when" data-when="${id}" aria-pressed="${trip.when === id}">${label}</button>`;
-  return `<div class="sheet-body" id="trip">${sheetHead('Trajet')}
+  return `<div class="sheet-body rer" id="trip">${sheetHead('RER et trajets')}${tabs}
     <div class="trip-spots">${Object.entries(SPOTS).map(([id, [label, icon]]) => `<button type="button" data-act="trip-go" data-key="${id}">${ICON[icon]}<span><b>${label}</b><small>${spots[id] ? esc(spots[id].at) : 'Ajouter'}</small></span></button>`).join('')}</div>
     <div class="trip-ends"><div>${field('from', 'Départ', trip.from?.name)}${field('to', 'Où vas-tu ?', trip.to?.name)}</div><button type="button" class="round" data-act="trip-swap" aria-label="Inverser départ et arrivée">${SWAP}</button></div>
     <div class="chips trip-when">${chip('now', 'Maintenant')}${chip('departure', 'Partir à')}${chip('arrival', 'Arriver à')}</div>
     ${trip.when === 'now' ? '' : `<input type="datetime-local" id="trip-at" value="${trip.at}" aria-label="${trip.when === 'arrival' ? 'Arriver à' : 'Partir à'}">`}
-    <div id="trip-out" aria-live="polite">${out()}</div>
-    <button type="button" class="quiet wide" data-act="trains">${alerts().length ? 'RER B : trafic perturbé' : 'Prochains RER à Villeparisis'}</button></div>`;
+    <div id="trip-out" aria-live="polite">${out()}</div></div>`;
 }
 
 function nameView(sheetHead) {
