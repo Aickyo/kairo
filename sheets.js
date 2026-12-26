@@ -9,6 +9,9 @@ import { tripView, paintTrip, wakeTrip, freshTrip, TRIP_ACTIONS } from './trip.j
 import * as S from './health.js';
 import { shopView, paintShop, SHOP_ACTIONS } from './shop.js';
 import { eventRow, linkChips } from './parts.js';
+import { quoteLine, quoteView, paintQuote, QUOTE_ACTIONS } from './quote.js';
+import { findView } from './find.js';
+import { NEWS } from './news.js';
 import { homeOptions, everyOptions } from './tasks.js';
 import { scroller, calm, EASE } from './motion.js';
 import { agendaStatus, displayToggles, stepper } from './settings.js';
@@ -284,14 +287,6 @@ function saveSection(title) {
 
 // La fenêtre du soir : la journée d'un coup d'œil, puis demain (météo, agenda, tâches).
 let eveningOf = '';
-// Le cours du fonds S&P 500 : la variation de la dernière séance, datée quand ce n'est pas aujourd'hui.
-function quoteLine() {
-  const q = app.state.hide['evening:sp500'] ? null : agenda.quote();
-  if (!q) return '';
-  const day = L.dayKey(new Date(q.at)), n = Math.round(q.change * 100) / 100, two = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
-  const when = day === app.today ? "Aujourd'hui" : L.toDate(day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  return `<section class="quote"><span><b>S&amp;P 500</b><small>${when} · ${q.price.toLocaleString('fr-FR', two)} €</small></span><strong class="${n > 0 ? 'up' : n < 0 ? 'down' : ''}">${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('fr-FR', two)} %</strong></section>`;
-}
 export function openEvening() {
   const { state, today } = app;
   eveningOf = state.reviews.day = today;
@@ -358,6 +353,14 @@ export function openWelcome() {
     <button class="pill full">Commencer<i>${ICON.check}</i></button></form>`);
 }
 
+
+/* ---------- Recherche partout, nouveautés ---------- */
+
+export function openFind() {
+  openSheet(findView(sheetHead));
+  $('#find-q').focus();
+}
+const openNews = () => openSheet(`<div class="sheet-body">${sheetHead('Nouveautés')}${NEWS.map(([v, list], i) => `<section class="news"><h3>Version ${v}${i ? '' : '<small>La tienne</small>'}</h3><ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}</div>`);
 
 /* ---------- Un jour du calendrier, affichage des tâches ---------- */
 
@@ -724,6 +727,8 @@ const change = fn => el => { draft.touched = true; fn(el); renderEditor(); };
 export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
+  find: openFind, news: openNews, 'find-day': el => openDay(el.dataset.day), 'find-item': el => editItem(el.dataset.kind, el.dataset.id),
+  ...QUOTE_ACTIONS(() => { openSheet(quoteView(sheetHead), null, true); paintQuote(); }),
   feasts: openFeasts,
   feast: el => {
     sheet.close();

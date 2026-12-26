@@ -36,16 +36,17 @@ jobs:
             if (!text.includes('BEGIN:VCALENDAR')) stop(`Le lien ${i + 1} ne renvoie pas un agenda (code ${response?.status ?? 'réseau'}).`);
             calendars.push(text);
           }
-          // Le cours du fonds S&P 500 (FR0011550185) : { price, change en %, at }. S'il manque, l'agenda part quand même.
+          // Le cours du fonds S&P 500 (FR0011550185) : { price, change en %, at, points d'un an }. S'il manque, l'agenda part quand même.
           const get = async url => {
             const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
             if (!response.ok) throw new Error(response.status);
             return response.text();
           };
           const yahoo = async host => {
-            const { meta, indicators } = JSON.parse(await get(`https://${host}.finance.yahoo.com/v8/finance/chart/ESE.PA?range=5d&interval=1d`)).chart.result[0];
-            const price = meta.regularMarketPrice, before = indicators.quote[0].close.filter(Boolean).at(-2);
-            return { price, change: meta.regularMarketChangePercent ?? (price / before - 1) * 100, at: new Date(meta.regularMarketTime * 1000).toISOString() };
+            const { meta, timestamp, indicators } = JSON.parse(await get(`https://${host}.finance.yahoo.com/v8/finance/chart/ESE.PA?range=1y&interval=1d`)).chart.result[0];
+            const price = meta.regularMarketPrice, closes = indicators.quote[0].close, before = closes.filter(Boolean).at(-2);
+            const points = timestamp.map((t, i) => [new Date(t * 1000).toISOString().slice(0, 10), closes[i] && Number(closes[i].toFixed(3))]).filter(p => p[1]);
+            return { price, change: meta.regularMarketChangePercent ?? (price / before - 1) * 100, at: new Date(meta.regularMarketTime * 1000).toISOString(), points };
           };
           const boursorama = async () => {
             const page = (await get('https://www.boursorama.com/bourse/trackers/cours/1rTESE/')).replaceAll('&quot;', '"');

@@ -8,10 +8,10 @@ import { showMap } from './map.js';
 const STORE = 'kairo:trajets', STATION = { id: 'stop_area:IDFM:68916', name: 'Villeparisis - Mitry-le-Neuf' };
 const trip = { from: STATION, chosen: false, // chosen : le départ a été choisi, pas deviné
   to: null, when: 'now', at: '', list: null, pick: 0, why: '', busy: false, read: 0 };
-let side = '', found = [], timer = 0, turn = 0, recent = [], spots = {}, naming = '', quiet = false; // side : le champ en cours de saisie ; turn : seule la dernière demande compte
-// Gardés sur l'appareil seulement : les dernières destinations, la maison et le travail. naming : celui qu'on est en train de choisir.
-try { const kept = JSON.parse(localStorage.getItem(STORE)); recent = (Array.isArray(kept) ? kept : kept?.recent) ?? []; spots = kept?.spots ?? {}; } catch { /* rien en mémoire */ }
-const keep = () => { try { localStorage.setItem(STORE, JSON.stringify({ recent, spots })); } catch { /* stockage plein */ } };
+let side = '', found = [], timer = 0, turn = 0, recent = [], spots = {}, often = [], naming = '', quiet = false; // side : le champ en cours de saisie ; turn : seule la dernière demande compte
+// Gardés sur l'appareil seulement : les dernières destinations, les trajets fréquents, la maison et le travail. naming : celui qu'on est en train de choisir.
+try { const kept = JSON.parse(localStorage.getItem(STORE)); recent = (Array.isArray(kept) ? kept : kept?.recent) ?? []; spots = kept?.spots ?? {}; often = kept?.often ?? []; } catch { /* rien en mémoire */ }
+const keep = () => { try { localStorage.setItem(STORE, JSON.stringify({ recent, spots, often })); } catch { /* stockage plein */ } };
 export const SPOTS = { home: ['Maison', 'home'], work: ['Travail', 'work'] };
 export const spotAt = id => spots[id]?.at ?? '';
 const short = p => p.name.replace(/ \([^()]*\)$/, '');
@@ -26,6 +26,7 @@ export function tripView(sheetHead, tabs) {
   if (naming) return nameView(sheetHead);
   const chip = (id, label) => `<button type="button" data-act="trip-when" data-when="${id}" aria-pressed="${trip.when === id}">${label}</button>`;
   return `<div class="sheet-body rer" id="trip">${sheetHead('RER et trajets')}${tabs}
+    <div id="trip-often">${oftenList()}</div>
     <div class="trip-spots">${Object.entries(SPOTS).map(([id, [label, icon]]) => `<button type="button" data-act="trip-go" data-key="${id}">${ICON[icon]}<span><b>${label}</b><small>${spots[id] ? esc(spots[id].at) : 'Ajouter'}</small></span></button>`).join('')}</div>
     <div class="trip-ends"><div>${field('from', 'Départ', trip.from?.name)}${field('to', 'Où vas-tu ?', trip.to?.name)}</div><button type="button" class="round" data-act="trip-swap" aria-label="Inverser départ et arrivée">${SWAP}</button></div>
     <div class="chips trip-when">${chip('now', 'Maintenant')}${chip('departure', 'Partir à')}${chip('arrival', 'Arriver à')}</div>
@@ -39,6 +40,47 @@ function nameView(sheetHead) {
     <div id="trip-out" aria-live="polite">${out()}</div>
     ${spots[naming] ? '<div class="chips"><button type="button" class="danger" data-act="trip-forget">Retirer cette adresse</button></div>' : ''}
     <p class="hint">Cette adresse reste sur cet appareil. Elle n'est envoyée qu'à Île-de-France Mobilités, pour chercher tes trajets.</p></div>`;
+}
+
+/* ---------- Trajets fréquents ---------- */
+
+const ahead = new Map(), pairKey = x => `${x.from.id}|${x.to.id}`; // les prochains départs déjà lus : { list, read }
+const usual = () => L.oftenTrips(often, Date.now());
+// Affichés tant qu'aucun trajet n'est à l'écran et que rien n'est en cours de saisie.
+function oftenList() {
+  const box = side && $(`#trip-${side}`), typing = box && box.value.trim().length > 1 && box.value !== trip[side]?.name;
+  if (naming || typing || !hasKey() || (trip.to && !side)) return '';
+  return usual().map((x, i) => {
+    const got = ahead.get(pairKey(x)), next = got?.list.filter(j => j.dep >= Date.now() - 30000) ?? [], j = next[next.length ? L.bestJourney(next) : 0], min = j && L.minutesTo(j.dep, Date.now());
+    const when = j ? `<b>${clock(j.dep)} → ${clock(j.arr)}</b><small>${min < 1 ? 'Pars maintenant' : min < 60 ? `Pars dans ${min} min` : long(j.min)}</small>` : got ? '' : '<small>…</small>';
+    return `<button type="button" data-act="trip-often" data-i="${i}"><span><b>${esc(short(x.to))}</b><small>depuis ${esc(short(x.from))}</small></span><span>${when}</span></button>`;
+  }).join('');
+}
+const drawOften = () => { const box = $('#trip-often'); if (box) box.innerHTML = oftenList(); };
+let reading = false;
+async function readOften() {
+  if (reading || !hasKey()) return;
+  reading = true;
+  for (const x of usual()) {
+    if (!$('#trip-often') || Date.now() - (ahead.get(pairKey(x))?.read ?? 0) < 2 * 60000) continue;
+    try { ahead.set(pairKey(x), { list: await journeys(x.from, x.to), read: Date.now() }); }
+    catch (error) { ahead.set(pairKey(x), { list: [], read: 0 }); if (['key', 'limit'].includes(error.why)) break; }
+    drawOften();
+  }
+  reading = false;
+  drawOften();
+}
+function takeOften(i, reopen) {
+  const x = usual()[i], got = ahead.get(pairKey(x));
+  Object.assign(trip, { from: x.from, to: x.to, chosen: false, when: 'now', list: null, why: '', busy: false });
+  side = '';
+  turn++;
+  reopen();
+  if (!got?.list.length || Date.now() - got.read > 60000) return search();
+  Object.assign(trip, { list: got.list, pick: L.bestJourney(got.list), read: got.read });
+  often = L.noteTrip(often, x.from, x.to, Date.now());
+  keep();
+  draw();
 }
 
 /* ---------- Choisir un lieu ---------- */
@@ -96,6 +138,7 @@ async function choose(place, reopen) {
   if (which === 'spot') {
     if (!naming) return; // refermé pendant la recherche de la position
     const id = naming, name = SPOTS[id][0];
+    forget(spots[id]);
     spots[id] = { id: place.id, name, at: place.here || place.name === 'Ma position' ? 'Position enregistrée' : place.name };
     naming = '';
     keep();
@@ -126,25 +169,32 @@ function go(id, reopen) {
   if (trip.to) return search();
   type('to');
 }
+// Une adresse changée ou retirée emporte ses trajets fréquents.
+function forget(spot) { if (spot) often = often.filter(x => x.from.id !== spot.id && x.to.id !== spot.id); }
 // Depuis les réglages : on enregistre et on y revient, sans chercher de trajet.
 function leave() { $('#sheet').close(); app.render(); }
 export function nameSpot(id, reopen) { naming = id; quiet = true; side = ''; reopen(); $('#trip-spot').focus(); type('spot'); }
 
 /* ---------- Chercher ---------- */
 
+async function journeys(from, to, later = false) {
+  const now = new Date(), query = new URLSearchParams({ from: from.id, to: to.id, datetime: `${(later ? trip.at : `${L.dayKey(now)}T${L.nowTime(now)}`).replace(/[-:]/g, '')}00`,
+    datetime_represents: later ? trip.when : 'departure', min_nb_journeys: 4, data_freshness: 'realtime' });
+  return L.readJourneys(await ask(`v2/navitia/journeys?${query}`));
+}
 async function search() {
   side = '';
   if (!trip.from || !trip.to) return draw();
-  const mine = ++turn, later = trip.when !== 'now' && trip.at, now = new Date();
+  const mine = ++turn, later = trip.when !== 'now' && trip.at;
   Object.assign(trip, { busy: true, why: '', list: null, pick: 0 });
   draw();
-  const query = new URLSearchParams({ from: trip.from.id, to: trip.to.id, datetime: `${(later ? trip.at : `${L.dayKey(now)}T${L.nowTime(now)}`).replace(/[-:]/g, '')}00`,
-    datetime_represents: later ? trip.when : 'departure', min_nb_journeys: 4, data_freshness: 'realtime' });
   let list = null, why = '';
-  try { list = L.readJourneys(await ask(`v2/navitia/journeys?${query}`)); if (!list.length) why = 'none'; }
+  try { list = await journeys(trip.from, trip.to, later); if (!list.length) why = 'none'; }
   catch (error) { why = ['key', 'limit'].includes(error.why) ? error.why : error.id === 'date_out_of_bounds' ? 'date' : error.id ? 'none' : error.why ?? 'net'; }
   if (mine !== turn) return;
   Object.assign(trip, { busy: false, list, why, pick: list?.length ? L.bestJourney(list, trip.when === 'arrival') : 0, read: Date.now() });
+  // « Ma position » n'est jamais gardée.
+  if (list?.length && ![trip.from.name, trip.to.name].includes('Ma position')) { often = L.noteTrip(often, trip.from, trip.to, Date.now()); keep(); }
   draw();
 }
 const SAY = { key: 'Ta clé est refusée. Change-la depuis les prochains RER.', limit: 'La limite du jour est atteinte. Réessaie demain.', net: 'Le service ne répond pas.', none: 'Aucun trajet trouvé à cette heure.', date: 'Les horaires de ce jour ne sont pas encore connus.' };
@@ -180,6 +230,7 @@ function draw() {
   if (!box) return;
   const slid = $('.trip-options')?.scrollLeft ?? 0;
   box.innerHTML = out();
+  drawOften();
   paintTrip(slid);
 }
 export function paintTrip(slid = 0) {
@@ -193,15 +244,21 @@ export function paintTrip(slid = 0) {
 // À l'ouverture : un trajet cherché il y a plus d'une minute est relu.
 export function wakeTrip() {
   if (!hasKey()) return;
+  readOften();
   if (!trip.to) return type('to'); // les lieux récents, sans ouvrir le clavier
   if (trip.when === 'now' && Date.now() - trip.read > 60000) search();
 }
-export const freshTrip = () => { naming = ''; side = ''; };
+// Un trajet d'il y a plus de dix minutes laisse la place aux trajets fréquents.
+export function freshTrip() {
+  naming = side = '';
+  if (trip.to && Date.now() - trip.read > 10 * 60000) Object.assign(trip, { from: STATION, to: null, chosen: false, when: 'now', at: '', list: null, why: '' });
+}
 export const TRIP_ACTIONS = reopen => ({
   'trip-pick': el => choose(choices()[el.dataset.i], reopen),
+  'trip-often': el => takeOften(Number(el.dataset.i), reopen),
   'trip-go': el => go(el.dataset.key, reopen),
   'trip-spot': el => nameSpot(el.dataset.key, reopen),
-  'trip-forget': () => { delete spots[naming]; keep(); naming = ''; trip.from = STATION; trip.to = null; trip.list = null; toast('Adresse retirée'); leave(); },
+  'trip-forget': () => { forget(spots[naming]); delete spots[naming]; keep(); naming = ''; trip.from = STATION; trip.to = null; trip.list = null; toast('Adresse retirée'); leave(); },
   'trip-option': el => { trip.pick = Number(el.dataset.i); draw(); },
   'trip-again': () => search(),
   'trip-swap': () => { [trip.from, trip.to] = [trip.to, trip.from]; side = ''; reopen(); search(); },

@@ -816,6 +816,50 @@ export const bestJourney = (list, arrival) => list.reduce((best, j, i) => ((arri
 export const minutesTo = (at, now) => Math.floor(at / 60000) - Math.floor(now / 60000);
 export const nextTrains = (list, way, now) => (list ?? []).filter(t => t.way === way && minutesTo(t.at, now) >= 0);
 
+/* ---------- Trajets fréquents ---------- */
+
+// often : [{ from, to, n, last }]. Le même trajet relu dans la demi-heure ne compte qu'une fois.
+export function noteTrip(often, from, to, now) {
+  const old = often.find(x => x.from.id === from.id && x.to.id === to.id), pair = p => ({ id: p.id, name: p.name });
+  if (old && now - old.last < 30 * 60000) return often;
+  return [{ from: pair(from), to: pair(to), n: (old?.n ?? 0) + 1, last: now }, ...often.filter(x => x !== old)].slice(0, 12);
+}
+// Les trois plus utiles : un trajet compte moins quand il date.
+export const oftenTrips = (often, now) => often.map(x => ({ x, w: x.n / (1 + (now - x.last) / (14 * 86400000)) })).sort((a, b) => b.w - a.w || b.x.last - a.x.last).slice(0, 3).map(({ x }) => x);
+
+/* ---------- Cours ---------- */
+
+// points : [[jour, prix]] du plus ancien au plus récent ; now : le dernier cours, qui remplace ou complète celui du jour.
+export function stretch(points, days, now) {
+  const all = [...points.filter(([d]) => d < now[0]), now], from = addDays(now[0], -days), start = Math.max(0, all.findLastIndex(([d]) => d <= from));
+  const list = all.slice(start), prices = list.map(([, p]) => p);
+  return { list, low: Math.min(...prices), high: Math.max(...prices), change: (now[1] / prices[0] - 1) * 100 };
+}
+
+/* ---------- Recherche partout ---------- */
+
+// Sans accents ni majuscules ; la longueur ne change pas, pour retrouver le passage dans le texte.
+export const bare = s => [...String(s ?? '')].map(c => (c.length > 1 ? c : plain(c).toLowerCase().slice(0, 1) || c)).join('');
+// Tous les mots doivent y être. Un rendez-vous qui se répète ne sort qu'une fois : le prochain, sinon le dernier passé.
+export function findAll(state, days, input, today) {
+  const words = bare(input).split(/\s+/).filter(Boolean);
+  if (!words.length) return null;
+  const hit = (...texts) => { const all = bare(texts.join(' ')); return words.every(w => all.includes(w)); };
+  const rank = title => (bare(title).startsWith(words[0]) ? 0 : 1), byTitle = (a, b) => rank(a.title) - rank(b.title);
+  const tasks = state.tasks.map(t => {
+    const steps = (t.checks ?? []).map(c => c.title);
+    return hit(t.title) ? { t, why: '' } : hit(t.title, t.note) ? { t, why: 'note' } : hit(t.title, t.note, ...steps) ? { t, why: steps.find(s => words.some(w => bare(s).includes(w))) ?? '' } : null;
+  }).filter(Boolean).sort((a, b) => !!a.t.doneOn - !!b.t.doneOn || !!a.why - !!b.why || byTitle(a.t, b.t));
+  const seen = new Map();
+  for (const day of Object.keys(days).sort()) for (const e of days[day]) {
+    if (!hit(e.title, e.place)) continue;
+    const key = `${e.calendar}|${e.title}`, kept = seen.get(key);
+    if (!kept || kept.day < today) seen.set(key, { e, day });
+  }
+  const events = [...seen.values()].sort((a, b) => (a.day < today) - (b.day < today) || (a.day < today ? b.day.localeCompare(a.day) : a.day.localeCompare(b.day)));
+  return { tasks, events, routines: state.routines.filter(r => !r.end && hit(r.title, r.note)).sort(byTitle), places: [...state.areas, ...state.projects].filter(p => hit(p.title, p.note)).sort(byTitle) };
+}
+
 /* ---------- Pas ---------- */
 
 // « 5 320 », « 5,320 » ou « 5320.0 » : trois chiffres après un séparateur sont des milliers, sauf après un grand nombre.

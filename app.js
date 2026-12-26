@@ -8,12 +8,13 @@ import { viewToday, feastNow, onPageScroll, goToPage, restorePage, showDoses } f
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, holdBoard, setWay, way } from './train.js';
-import { SHEET_ACTIONS, openMorning, openEvening, addHere, editItem, openWelcome, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
+import { SHEET_ACTIONS, openMorning, openEvening, addHere, editItem, openWelcome, openFind, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
 import { viewHealth, placeAvatar, retryAvatar, warmAvatar, choose, current, unpick, light, waiting } from './health.js';
 import { createHero } from './hero.js';
 import { THEMES, createFlurry } from './feast.js';
 import { initGestures, holdLists, busy as gesturing } from './gestures.js';
 import { adding, initPlus, openMenu } from './plus.js';
+import { initPull } from './find.js';
 import { morph } from './morph.js';
 import { scroller, calm, EASE, capture, play, arrive, slide, layer, pop } from './motion.js';
 
@@ -169,6 +170,7 @@ const ACTIONS = {
   tab: el => { setTimeout(syncTrains); const inner = !!el.closest('.bar-top'), back = inner || (app.list && el.dataset.tab === app.tab); go(() => { app.tab = el.dataset.tab; app.list = null; }, back ? -1 : 0); if (!inner) pop($('#nav [aria-current] svg')); },
   page: el => goToPage(+el.dataset.step, calm.matches ? 'auto' : 'smooth'),
   open: el => go(() => { app.trail.push(app.list); app.tab = 'tasks'; app.list = el.dataset.list; }, 1),
+  'find-open': el => { $('#sheet').close(); ACTIONS.open(el); },
   back: () => go(() => { app.list = backTarget(); app.trail.pop(); }, -1),
   'train-way': () => { setWay(way() === 'paris' ? 'mitry' : 'paris'); app.render(); },
   'train-retry': () => syncTrains(true),
@@ -295,6 +297,7 @@ initPlus({
     startEdit('', t.ul && { home: t.ul.dataset.home, section: t.ul.dataset.section ?? '', after: t.after });
   },
 });
+initPull(openFind, () => busy() || !!document.querySelector('dialog[open]'));
 let resizing = 0;
 addEventListener('resize', () => { clearTimeout(resizing); resizing = setTimeout(() => { if (app.tab === 'calendar' && !busy()) app.render(); }, 150); });
 

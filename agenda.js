@@ -29,9 +29,10 @@ function store(values) {
 
 export const status = { syncedAt: null, error: '', asking: false, refused: '' }; // asking : lecture demandée à GitHub ; refused : pourquoi il a dit non
 export const agendaKey = () => data.key ?? '';
-// Le dernier cours reçu : { price, change en %, at }. Il arrive avec l'agenda, dans la même copie chiffrée.
+// Le dernier cours reçu : { price, change en %, at, points }. Il arrive avec l'agenda, dans la même copie chiffrée.
 export const quote = () => (data.key ? data.quote : null);
 export const list = () => calendars;
+export const allDays = () => days;
 export const eventsOn = day => days[day] ?? [];
 
 const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
@@ -137,7 +138,11 @@ async function show(today) {
   if (data.key && data.sealed) {
     try {
       const { at, calendars: texts, cours } = await open(data.sealed, data.key);
-      if (Number.isFinite(cours?.price) && Number.isFinite(cours.change) && Date.parse(cours.at) && cours.at !== data.quote?.at) store({ quote: { price: cours.price, change: cours.change, at: cours.at } });
+      if (Number.isFinite(cours?.price) && Number.isFinite(cours.change) && Date.parse(cours.at) && (cours.at !== data.quote?.at || (cours.points && !data.quote.points))) {
+        // Le cours peut venir d'une source sans historique : on garde alors l'ancien.
+        const points = Array.isArray(cours.points) ? cours.points.filter(p => /^\d{4}-\d\d-\d\d$/.test(p?.[0]) && Number.isFinite(p[1])) : data.quote?.points;
+        store({ quote: { price: cours.price, change: cours.change, at: cours.at, ...(points ? { points } : {}) } });
+      }
       texts.forEach((text, i) => sources.push({ id: `p${i}`, name: calendarName(text), text }));
       status.syncedAt = new Date(at);
     } catch { status.error = 'La clé ne correspond pas à celle enregistrée sur GitHub.'; }
