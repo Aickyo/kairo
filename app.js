@@ -309,20 +309,32 @@ async function syncAgenda() {
   if (!busy() && !editing()) refresh();
   if (agenda.isStale()) app.readAgenda(false);
 }
+// La barre de lecture avance sans redessiner l'écran.
+function fill() {
+  const { label, part } = agenda.progress();
+  for (const bar of document.querySelectorAll('.sync')) { bar.setAttribute('aria-valuenow', Math.round(part * 100)); bar.firstElementChild.style.transform = `scaleX(${part.toFixed(3)})`; }
+  for (const step of document.querySelectorAll('.sync-step')) if (step.textContent !== label) step.textContent = label;
+}
+function advance() { if (agenda.status.asking) { fill(); setTimeout(advance, 500); } }
 // Demande à GitHub de relire Proton, puis attend la nouvelle copie. asked : l'utilisateur l'a demandé, on lui répond.
 app.readAgenda = async function readAgenda(asked) {
   if (agenda.status.asking) return '';
   const draw = () => { if (!busy() && !editing()) app.render(); };
   const reading = agenda.request();
   draw();
+  advance();
   const why = await reading;
-  draw();
   if (why) {
+    draw();
     if (asked || why === 'key') toast({ key: 'Ta clé GitHub est refusée ou a expiré. Change-la dans Réglages.', right: 'Ta clé GitHub ne permet pas de lancer la lecture. Revois ses droits dans Réglages.', net: 'Pas de connexion à GitHub. Réessaie dans un instant.', fail: 'GitHub ne répond pas bien. Réessaie dans un instant.' }[why]);
     return why;
   }
-  if (asked) toast('Lecture de Proton en cours, environ une minute');
-  agenda.follow(app.today).then(done => { draw(); if (asked) toast(done ? 'Agenda à jour' : 'GitHub met plus de temps que prévu. Ton agenda suivra.'); });
+  agenda.follow(app.today).then(async done => {
+    if (done === true) { fill(); await new Promise(r => setTimeout(r, 500)); } // la barre finit sa course
+    draw();
+    refreshSheet();
+    if (asked) toast(done === 'failed' ? 'GitHub n\'a pas réussi à lire Proton. Réessaie dans un instant.' : done ? 'Agenda à jour' : 'GitHub met plus de temps que prévu. Ton agenda suivra.');
+  });
   return '';
 };
 

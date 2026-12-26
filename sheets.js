@@ -61,7 +61,15 @@ const screenNow = window.visualViewport;
 // iOS laisse parfois la page décalée ou trop courte quand le clavier se ferme ou au retour dans l'application : on la remet en place.
 const tallest = {}; // la plus grande hauteur vue pour chaque largeur d'écran
 let settling = 0;
+// L'application installée peut rester plus courte que l'écran : on le signale au style, une fois passée la première seconde.
+function gauge() {
+  const alone = matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches, missing = screen.height - innerHeight;
+  document.documentElement.classList.toggle('short', alone && innerWidth < innerHeight && missing > 30 && missing < 120 && performance.now() > 1500);
+}
+addEventListener('resize', gauge);
+setTimeout(gauge, 1600);
 function straighten() {
+  gauge();
   if (/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName) || screenNow?.scale > 1.05) return;
   document.body.classList.remove('keys');
   const root = document.documentElement;
@@ -276,6 +284,14 @@ function saveSection(title) {
 
 // La fenêtre du soir : la journée d'un coup d'œil, puis demain (météo, agenda, tâches).
 let eveningOf = '';
+// Le cours du fonds S&P 500 : la variation de la dernière séance, datée quand ce n'est pas aujourd'hui.
+function quoteLine() {
+  const q = app.state.hide['evening:sp500'] ? null : agenda.quote();
+  if (!q) return '';
+  const day = L.dayKey(new Date(q.at)), n = Math.round(q.change * 100) / 100, two = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const when = day === app.today ? "Aujourd'hui" : L.toDate(day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+  return `<section class="quote"><span><b>S&amp;P 500</b><small>${when} · ${q.price.toLocaleString('fr-FR', two)} €</small></span><strong class="${n > 0 ? 'up' : n < 0 ? 'down' : ''}">${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toLocaleString('fr-FR', two)} %</strong></section>`;
+}
 export function openEvening() {
   const { state, today } = app;
   eveningOf = state.reviews.day = today;
@@ -293,6 +309,7 @@ function drawEvening() {
   openSheet(`<div class="sheet-body" id="evening"><div class="sheet-head"><h2 id="sheet-title">Bonsoir${state.name ? ` ${esc(state.name)}` : ''}</h2><button type="button" class="round" data-act="close" aria-label="Fermer">${ICON.close}</button></div>
     <section class="today-sum">${total ? `<div class="ring-day" style="--p:${Math.round(part * 100)}%"><b>${done}<small>/${total}</small></b></div>` : ''}<div><h3>${mood}</h3>${line.map(l => `<p>${l}</p>`).join('')}</div></section>
     ${left.length ? `<button type="button" class="quiet wide" data-act="rv-move-all">${left.length > 1 ? `Reporter les ${left.length} tâches restantes` : 'Reporter la tâche restante'} à demain</button>` : ''}
+    ${quoteLine()}
     <section class="next-day"><h3>Demain<small>${esc(L.toDate(next).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }))}</small></h3>
       ${at < 0 ? '' : `<div class="morrow">${W.weatherIcon(d.weather_code[at], 1)}<span><b>${W.describe(d.weather_code[at])[1]}</b>${rain >= 10 ? `<small>${rain} % de risque de pluie</small>` : ''}</span><strong>${Math.round(d.temperature_2m_max[at])}°<small>${Math.round(d.temperature_2m_min[at])}°</small></strong></div>`}
       ${events.length || plan.length ? `<ul class="tomorrow">${events.map(e => eventRow(e, next)).join('')}${plan.map(o => `<li class="row todo"><div class="row-in"><i class="box"></i><div class="row-body"><span class="row-text"><b>${esc(o.title)}</b></span>${o.time ? `<time>${o.time}</time>` : ''}</div></div></li>`).join('')}</ul>` : '<p class="hint">Rien de prévu, profites-en.</p>'}</section>

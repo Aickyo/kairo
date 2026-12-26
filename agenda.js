@@ -10,7 +10,7 @@ const STORE = 'kairo:agenda';
 export const COLORS = ['#A839A4', '#0F735A', '#8080FF', '#936D58', '#3CBB3A', '#EC3E7C', '#F78400', '#179FD9', '#415DF0', '#DB60D6',
   '#BA1E55', '#C44800', '#1DA583', '#258723', '#0A77A6', '#5252CC', '#273EB2', '#B4A40E', '#807304', '#54473F'];
 
-let data = read(); // { key, pass, sealed, files: [{ id, name, text }], prefs: { [id]: { name, hidden } } }
+let data = read(); // { key, pass, sealed, took, quote, files: [{ id, name, text }], prefs: { [id]: { name, hidden } } }
 let calendars = []; // [{ id, name, color, hidden, isFile, events }]
 let days = {}, builtFor = '';
 
@@ -19,7 +19,7 @@ function read() {
   try { d = JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { /* rien d'enregistré */ }
   // Avant les agendas multiples, un seul fichier était possible.
   const files = d.files ?? (d.file ? [{ id: 'f1', name: calendarName(d.file), text: d.file }] : []);
-  return { key: d.key, pass: d.pass, sealed: d.sealed, files, prefs: d.prefs ?? {} };
+  return { key: d.key, pass: d.pass, sealed: d.sealed, took: d.took, quote: d.quote, files, prefs: d.prefs ?? {} };
 }
 function store(values) {
   const next = { ...data, ...values };
@@ -29,6 +29,8 @@ function store(values) {
 
 export const status = { syncedAt: null, error: '', asking: false, refused: '' }; // asking : lecture demandée à GitHub ; refused : pourquoi il a dit non
 export const agendaKey = () => data.key ?? '';
+// Le dernier cours reçu : { price, change en %, at }. Il arrive avec l'agenda, dans la même copie chiffrée.
+export const quote = () => (data.key ? data.quote : null);
 export const list = () => calendars;
 export const eventsOn = day => days[day] ?? [];
 
@@ -60,11 +62,28 @@ async function latest() {
     return response.ok ? await response.text() : '';
   } catch { return ''; }
 }
+// Où en est la lecture : l'étape vient de GitHub ; entre deux étapes, la barre avance selon la durée de la dernière fois.
+const STAGES = { ask: ['Demande à GitHub', 0, .1], queued: ['En attente chez GitHub', .1, .45], in_progress: ['Lecture de Proton', .3, .92], completed: ['Réception', .92, .97], done: ['Agenda à jour', 1, 1] };
+let stage = 'ask';
+export function progress(now = Date.now()) {
+  const [label, low, high] = STAGES[stage], t = Math.max(0, now - asked) / (data.took || 45000);
+  return { label, part: Math.min(high, Math.max(low, t < 1 ? t * .88 : .88 + .1 * (1 - Math.exp(1 - t)))) };
+}
+// L'état de la tâche lancée ; vrai si elle a échoué.
+async function track() {
+  try {
+    const { workflow_runs: [run] } = await (await api('actions/workflows/agenda.yml/runs?event=workflow_dispatch&per_page=1', 'application/vnd.github+json', { cache: 'no-store' })).json();
+    if (!run || Date.parse(run.created_at) < asked - 30000) return false; // celle d'avant
+    stage = run.status === 'completed' || run.status === 'in_progress' ? run.status : 'queued';
+    return run.status === 'completed' && run.conclusion !== 'success';
+  } catch { return false; }
+}
 export const isStale = () => !!data.key && !!data.pass && !status.asking && Date.now() - Math.max(asked, status.syncedAt ?? 0) > 10 * 60000;
 // Demande une lecture. Renvoie '' si GitHub accepte, sinon 'key', 'right', 'net' ou 'fail'.
 let known = '';
 export async function request() {
   status.asking = true;
+  stage = 'ask';
   asked = Date.now();
   let why = '';
   try {
@@ -76,14 +95,15 @@ export async function request() {
   if (why) status.asking = false;
   return why;
 }
-// Attend la nouvelle copie, une à deux minutes au plus ; false si elle tarde.
-export async function follow(today, first = 12000, step = 7000, tries = 16) {
+// Attend la nouvelle copie, deux minutes au plus : true, false si elle tarde, 'failed' si GitHub a échoué.
+export async function follow(today, first = 3000, step = 4000, tries = 30) {
   try {
     for (let i = 0; i < tries; i++) {
       await new Promise(r => setTimeout(r, i ? step : first));
-      const sealed = await latest();
-      if (!sealed || sealed === known) continue;
-      if (data.key) { store({ sealed }); await show(today); }
+      const failed = await track(), sealed = await latest();
+      if (!sealed || sealed === known) { if (failed) return 'failed'; continue; }
+      if (data.key) { store({ sealed, took: Math.min(120000, Math.max(8000, Date.now() - asked)) }); await show(today); }
+      stage = 'done';
       return true;
     }
     return false;
@@ -116,7 +136,8 @@ async function show(today) {
   const sources = [];
   if (data.key && data.sealed) {
     try {
-      const { at, calendars: texts } = await open(data.sealed, data.key);
+      const { at, calendars: texts, cours } = await open(data.sealed, data.key);
+      if (Number.isFinite(cours?.price) && Number.isFinite(cours.change) && Date.parse(cours.at) && cours.at !== data.quote?.at) store({ quote: { price: cours.price, change: cours.change, at: cours.at } });
       texts.forEach((text, i) => sources.push({ id: `p${i}`, name: calendarName(text), text }));
       status.syncedAt = new Date(at);
     } catch { status.error = 'La clé ne correspond pas à celle enregistrée sur GitHub.'; }

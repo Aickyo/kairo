@@ -18,7 +18,12 @@ export const displayToggles = () => {
     details: show('counts', 'Nombre de tâches sur les cartes') + show('details', 'Dates, projets et notes sous les tâches') + show('done-projects', 'Projets terminés') };
 };
 
+export const syncBar = () => {
+  const { part } = agenda.progress();
+  return `<span class="sync" role="progressbar" aria-label="Lecture de l'agenda" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(part * 100)}"><i style="transform: scaleX(${part.toFixed(3)})"></i></span>`;
+};
 export function agendaStatus() {
+  if (agenda.status.asking) return `<span class="sync-step">${agenda.progress().label}</span>${syncBar()}`;
   const { syncedAt, error } = agenda.status;
   if (error) return `<span class="warn">${esc(error)}</span>`;
   if (!syncedAt) return 'Tes événements Proton, en lecture seule.';
@@ -38,7 +43,7 @@ export function viewSettings() {
       + group('Données', link('backup', 'Enregistrer une copie', state.backup.last ? L.toDate(state.backup.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Jamais') + link('restore', 'Restaurer une copie') + show('home:backup', 'Me le rappeler chaque mois') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tout reste sur cet appareil. Sur iPhone, choisis « Enregistrer dans Fichiers », puis iCloud Drive.')],
     home: ['Accueil', () => group('Ce qui s\'affiche', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:rer', 'RER B à Villeparisis') + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))
       + group('Thèmes de fête', show('feasts', 'Changer de thème les jours de fête') + link('feasts', 'Prochaines fêtes'), "Noël, Nouvel An, Pâques, Halloween… L'accueil s'habille tout seul et te prévient des jours fériés.")
-      + group('Fenêtre du soir', show('evening', "L'ouvrir chaque soir") + stepper('eveningAt', 'À partir de', `${state.eveningAt} h`, 1) + link('review-day', 'La voir maintenant'), 'Le bilan de ta journée, puis la météo, les rendez-vous et les tâches de demain.')
+      + group('Fenêtre du soir', show('evening', "L'ouvrir chaque soir") + stepper('eveningAt', 'À partir de', `${state.eveningAt} h`, 1) + show('evening:sp500', 'Cours du S&P 500') + link('review-day', 'La voir maintenant'), 'Le bilan de ta journée, le S&P 500, puis la météo, les rendez-vous et les tâches de demain.')
       + group('Météo', link('city', 'Ville', esc(state.place?.name ?? 'À choisir')), 'Prévisions Open-Meteo. Seule la position arrondie de ta ville leur est envoyée.')
       + group('RER et trajets', link('train-key', 'Clé des horaires', hasKey() ? 'Ajoutée' : 'À ajouter') + Object.entries(SPOTS).map(([id, [label]]) => `<button type="button" class="set-row" data-act="trip-spot" data-key="${id}"><span>${label}</span><em>${esc(spotAt(id) || 'À ajouter')}</em>${ICON.next}</button>`).join(''), "Horaires en direct d'Île-de-France Mobilités. La maison et le travail servent à tes trajets.")],
     agenda: ['Agenda', () => group('Agendas Proton', calendars.map(c => `<button type="button" class="set-row" data-act="agenda"><u class="cal-dot" style="background:${c.color}"></u><span>${esc(c.name)}</span><em>${c.hidden ? 'Masqué' : ''}</em>${ICON.next}</button>`).join('') + link('agenda', calendars.length ? 'Noms, couleurs et synchronisation' : 'Ajouter un agenda') + (agenda.agendaKey() ? link('agenda-pass', "Actualiser à l'ouverture", !agenda.hasPass() ? 'À activer' : ['key', 'right'].includes(agenda.status.refused) ? 'Clé à revoir' : 'Actif') : ''), agendaStatus())],

@@ -4,6 +4,7 @@ import { app, esc, plural, ICON } from './store.js';
 import * as agenda from './agenda.js';
 import { monthWeeks } from './ics.js';
 import { head, round, barTop } from './parts.js';
+import { syncBar } from './settings.js';
 
 /* ---------- Calendrier : uniquement les agendas externes ---------- */
 
@@ -22,7 +23,7 @@ export function viewCalendar() {
   const { today, month } = app;
   const calendars = agenda.list();
   const title = L.toDate(`${month}-01`).toLocaleDateString('fr-FR', { month: 'long' });
-  const year = month.slice(0, 4);
+  const year = month.slice(0, 4), syncing = agenda.status.asking && month === today.slice(0, 7);
   const weeks = monthWeeks(month, agenda.eventsOn, lanes).map(({ days, bars, more }) => `<div class="cal-week" style="--lanes:${lanes}">
       ${days.map((day, i) => {
         const n = agenda.eventsOn(day).length;
@@ -33,10 +34,10 @@ export function viewCalendar() {
       ${days.map((day, i) => (more[day] ? `<i class="cal-more" style="grid-area:${lanes + 2} / ${i + 1}">+${more[day]}</i>` : '')).join('')}</div>`).join('');
 
   return `<div class="cal">
-    <header class="cal-head">${calendars.length ? round('calendars', 'Choisir les agendas affichés', 'filter') : ''}<h1>${title}<small>${year}</small></h1><div class="head-actions">
+    <header class="cal-head">${calendars.length ? round('calendars', 'Choisir les agendas affichés', 'filter') : ''}<h1>${title}<small${syncing ? ' class="sync-step"' : ''}>${syncing ? agenda.progress().label : year}</small></h1><div class="head-actions">
       ${agenda.agendaKey() && month === today.slice(0, 7) ? `<button type="button" class="round${agenda.status.asking ? ' turning' : ''}" data-act="agenda-now" aria-label="${agenda.status.asking ? 'Lecture en cours' : "Actualiser l'agenda"}"${agenda.status.asking ? ' disabled' : ''}>${ICON.sync}</button>` : ''}
       ${month === today.slice(0, 7) ? '' : `<button type="button" class="round" data-act="now" aria-label="Revenir à aujourd'hui"><b class="cal-now">${Number(today.slice(8))}</b></button>`}
-      ${round('month', 'Mois précédent', 'prev', ' data-step="-1"')}${round('month', 'Mois suivant', 'next', ' data-step="1"')}</div></header>
+      ${round('month', 'Mois précédent', 'prev', ' data-step="-1"')}${round('month', 'Mois suivant', 'next', ' data-step="1"')}</div>${syncing ? syncBar() : ''}</header>
     ${agenda.status.error ? `<p class="warn cal-note">${esc(agenda.status.error)}</p>` : ''}
     <div class="cal-names" aria-hidden="true">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((d, i) => `<span${month === today.slice(0, 7) && (L.weekday(today) + 6) % 7 === i ? ' class="now"' : ''}>${d}</span>`).join('')}</div>
     <div class="cal-grid">${weeks}</div>

@@ -36,9 +36,32 @@ jobs:
             if (!text.includes('BEGIN:VCALENDAR')) stop(`Le lien ${i + 1} ne renvoie pas un agenda (code ${response?.status ?? 'réseau'}).`);
             calendars.push(text);
           }
+          // Le cours du fonds S&P 500 (FR0011550185) : { price, change en %, at }. S'il manque, l'agenda part quand même.
+          const get = async url => {
+            const response = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
+            if (!response.ok) throw new Error(response.status);
+            return response.text();
+          };
+          const yahoo = async host => {
+            const { meta, indicators } = JSON.parse(await get(`https://${host}.finance.yahoo.com/v8/finance/chart/ESE.PA?range=5d&interval=1d`)).chart.result[0];
+            const price = meta.regularMarketPrice, before = indicators.quote[0].close.filter(Boolean).at(-2);
+            return { price, change: meta.regularMarketChangePercent ?? (price / before - 1) * 100, at: new Date(meta.regularMarketTime * 1000).toISOString() };
+          };
+          const boursorama = async () => {
+            const page = (await get('https://www.boursorama.com/bourse/trackers/cours/1rTESE/')).replaceAll('&quot;', '"');
+            const [, day, time] = /"symbol":"1rTESE"[^}]*?"tradeDate":"([\d-]+) ([\d:]+)"/.exec(page), pick = name => Number(new RegExp(`"symbol":"1rTESE"[^}]*?"${name}":(-?[\\d.]+)`).exec(page)[1]);
+            const zone = new Intl.DateTimeFormat('en', { timeZone: 'Europe/Paris', timeZoneName: 'longOffset' }).format(new Date(`${day}T12:00:00Z`)).slice(-6);
+            return { price: pick('last'), change: pick('variation') * 100, at: new Date(`${day}T${time}${zone}`).toISOString() };
+          };
+          let cours;
+          for (const source of [() => yahoo('query1'), () => yahoo('query2'), boursorama]) {
+            try { cours = await source(); if (Number.isFinite(cours.price) && Number.isFinite(cours.change)) break; } catch { /* source suivante */ }
+            cours = undefined;
+          }
+          if (!cours) console.log('::warning::Cours du S&P 500 indisponible.');
           const iv = randomBytes(12);
           const cipher = createCipheriv('aes-256-gcm', key, iv);
-          const body = Buffer.concat([cipher.update(JSON.stringify({ at: new Date().toISOString(), calendars })), cipher.final()]);
+          const body = Buffer.concat([cipher.update(JSON.stringify({ at: new Date().toISOString(), calendars, cours })), cipher.final()]);
           writeFileSync('sortie/agenda.txt', Buffer.concat([iv, body, cipher.getAuthTag()]).toString('base64url'));
           FIN
           node chiffrer.mjs
