@@ -1,4 +1,5 @@
 // L'onglet Réglages : tout ce qui se règle, au même endroit.
+import { weather, describe } from './weather.js';
 import { linked as pushLinked, problem as pushProblem, inbox } from './push.js';
 import * as L from './logic.js';
 import { app, $, esc, ICON, LISTS, VERSION } from './store.js';
@@ -46,7 +47,14 @@ mine.then(print => { installed = print; });
 export const version = () => (known.number && known.print === installed ? known.number : VERSION);
 const versionNote = () => (!checked ? '' : online ? `La version ${online} est sur GitHub. Elle s'installera toute seule : ferme et rouvre Kairo dans quelques minutes.` : 'À jour : c\'est la dernière version sur GitHub.');
 // Les rappels à venir, tels qu'ils partiront.
-export const upcoming = () => L.reminders(app.state, app.today, Date.now(), agenda.eventsOn);
+const sky = day => {
+  const d = weather(app.state.place)?.daily, i = d?.time.indexOf(day) ?? -1;
+  if (i < 0) return '';
+  const rain = d.precipitation_probability_max?.[i] ?? 0;
+  const [icon, words] = describe(d.weather_code[i]), wet = ['rain', 'storm', 'snow'].includes(icon);
+  return `${words}${rain >= 30 ? (wet ? ` à ${rain} %` : `, pluie à ${rain} %`) : ''}, ${Math.round(d.temperature_2m_min[i])}° à ${Math.round(d.temperature_2m_max[i])}°`;
+};
+export const upcoming = () => L.reminders(app.state, app.today, Date.now(), agenda.eventsOn, 14, 250, sky);
 const badge = () => show('badge', "Pastille sur l'icône");
 function notifications(notif, hint) {
   const { state } = app;
@@ -55,7 +63,7 @@ function notifications(notif, hint) {
   const [next] = upcoming(), when = next && `${next.at < Date.now() + 86400000 && L.dayKey(new Date(next.at)) === app.today ? '' : `${L.dayLabel(L.dayKey(new Date(next.at)), app.today)}, `}${next.time}`;
   return (pushProblem() ? '<p class="hint warn push-warn" role="alert">Les derniers rappels ne sont pas partis. Touche « Liaison » pour savoir pourquoi.</p>' : '')
     + group('Mes notifications', link('push-in', 'Reçues', inbox().length || 'Aucune') + link('push-next', 'À venir', when || 'Aucune'))
-    + group('Me prévenir pour', show('push:routines', 'Routines') + show('push:tasks', 'Tâches avec une heure') + show('push:events', 'Rendez-vous') + (state.hide['push:events'] ? '' : stepper('pushBefore', 'Délai', state.pushBefore ? `${state.pushBefore} min avant` : "À l'heure", 5)) + show('push:birthdays', 'Anniversaires, à 9 h') + (state.hide.evening ? '' : show('push:evening', `Bilan du soir, à ${state.eveningAt} h`)))
+    + group('Me prévenir pour', show('push:routines', 'Routines') + show('push:tasks', 'Tâches avec une heure') + show('push:events', 'Rendez-vous') + (state.hide['push:events'] ? '' : stepper('pushBefore', 'Délai', state.pushBefore ? `${state.pushBefore} min avant` : "À l'heure", 5)) + show('push:birthdays', 'Anniversaires, à 9 h') + show('push:morning', 'Résumé du matin') + (state.hide['push:morning'] ? '' : stepper('morningAt', 'Heure du matin', L.morningTime(state, app.today).replace(':', ' h '), 15)) + (state.hide.evening ? '' : show('push:evening', `Bilan du soir, à ${state.eveningAt} h`)))
     + group('Icône de Kairo', badge(), 'Elle compte les notifications reçues, et baisse quand tu les effaces ou les coches.')
     + group('Cloudflare', link('push', 'Liaison', 'Reliée'), 'Ouvre Kairo après un changement dans Proton, et au moins une fois toutes les deux semaines.');
 }
@@ -89,7 +97,7 @@ export function viewSettings() {
     general: ['Général', () => group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)
       + group('Données', link('backup', 'Enregistrer une copie', state.backup.last ? L.toDate(state.backup.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Jamais') + link('restore', 'Restaurer une copie') + show('home:backup', 'Me le rappeler chaque mois') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tout reste sur cet appareil. Sur iPhone, choisis « Enregistrer dans Fichiers », puis iCloud Drive.')
       + `<section class="set"><h2>À propos</h2><div class="set-box">${link('news', 'Version', version())}</div><p class="hint" id="version-note">${versionNote()}</p></section>`],
-    home: ['Accueil', () => group('Ce qui s\'affiche', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:rer', 'RER B à Villeparisis') + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))
+    home: ['Accueil', () => group('Ce qui s\'affiche', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:rer', 'RER B à Villeparisis') + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour') + show('home:late', 'Proposer de trier les retards'))
       + group('Compte à rebours', link('counts', 'Mes comptes à rebours') + show('home:birthdays', 'Anniversaires de la semaine'), "Les anniversaires viennent de ton agenda Proton.")
       + group('Thèmes de fête', show('feasts', 'Changer de thème les jours de fête') + link('feasts', 'Prochaines fêtes'), "Noël, Nouvel An, Pâques, Halloween… L'accueil s'habille tout seul et te prévient des jours fériés.")
       + group('Fenêtre du soir', show('evening', "L'ouvrir chaque soir") + stepper('eveningAt', 'À partir de', `${state.eveningAt} h`, 1) + show('evening:sp500', 'Cours du S&P 500') + link('review-day', 'La voir maintenant'), 'Le bilan de ta journée, le S&P 500, puis la météo, les rendez-vous et les tâches de demain.')

@@ -1082,7 +1082,7 @@ code { font-size: .92em; background: #232328; padding: 1px 6px; border-radius: 6
 #upcoming h3::first-letter { text-transform: uppercase; }
 #upcoming h3 { margin: 0 4px 8px; font-size: 15px; color: var(--soft); }
 .push-warn { margin: 0 4px 18px; }
-.bell { position: relative; flex: none; }
+.bell { position: relative; flex: none; align-self: flex-start; margin: -6px 0; }
 .bell b { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: #ff453a; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
 
 /* Avant une copie : ce qui a changé */
@@ -1106,3 +1106,23 @@ code { font-size: .92em; background: #232328; padding: 1px 6px; border-radius: 6
 .diff li b { font-weight: 540; overflow-wrap: anywhere; }
 .diff li small { color: var(--soft); font-size: 14px; overflow-wrap: anywhere; }
 .diff .drop b { text-decoration: line-through; opacity: .7; }
+
+/* Trier les tâches en retard */
+.tri-bar { height: 4px; border-radius: 9px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.tri-bar i { display: block; height: 100%; width: var(--p); border-radius: 9px; background: #fff; transition: width .25s; }
+.tri-card { display: grid; gap: 8px; align-content: center; min-height: 150px; padding: 20px; border-radius: 24px; background: rgba(255, 255, 255, .07); text-align: center; }
+.tri-card h3 { margin: 0; padding: 0; border: 0; min-height: 0; font-size: 24px; font-weight: 640; letter-spacing: -.03em; line-height: 1.2; overflow-wrap: anywhere; color: #fff; }
+.tri-card small { color: #ffab7d; font-size: 14px; }
+.tri-card p { color: var(--soft); font-size: 15px; overflow-wrap: anywhere; }
+.tri-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tri-pick { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 72px; padding: 10px; border-radius: 20px; background: var(--raised); }
+.tri-pick b { font-weight: 580; }
+.tri-pick small { color: var(--soft); font-size: 13px; }
+.tri-pick svg { width: 22px; height: 22px; }
+.tri-pick.main { background: #fff; color: #000; }
+.tri-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.tri-foot .quiet { display: flex; align-items: center; gap: 6px; }
+.tri-foot > span { flex: 1; }
+.tri-sum { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; font-size: 17px; }
+.tri-sum strong { display: inline-block; min-width: 34px; font-size: 24px; font-weight: 640; }
+.tasks > .notice { margin: 0 0 14px; }

@@ -6,7 +6,7 @@ import { app, $, commit, save, toast, snapshot, undoTo, ICON } from './store.js'
 import { viewCalendar, viewRoutines, fitCalendar } from './views.js';
 import { viewTasks, startEdit, openCard, focusCard, removeTask, finishEdit, keepEdit, editing, clearSearch, growAll, backTarget, EDIT_ACTIONS } from './tasks.js';
 import { viewToday, feastNow, onPageScroll, goToPage, restorePage, showDoses } from './home.js';
-import { viewSettings } from './settings.js';
+import { viewSettings, upcoming } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, holdBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, openMorning, openEvening, openTap, addHere, editItem, openWelcome, openFind, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
@@ -112,7 +112,7 @@ function refresh() {
 // Les rappels à envoyer quand Kairo est fermé.
 // Tant que l'agenda n'est pas lu, on n'envoie rien : la liste partirait sans les rendez-vous.
 let agendaRead = false;
-const remind = () => { if (agendaRead) pushSoon(() => L.reminders(app.state, app.today, Date.now(), agenda.eventsOn)); };
+const remind = () => { if (agendaRead) pushSoon(upcoming); };
 // La pastille de l'icône : les notifications reçues et pas encore traitées. Sans Cloudflare, ce qu'il reste à faire aujourd'hui.
 app.onSave = async function updateBadge() {
   remind();
@@ -368,9 +368,11 @@ function tonight() {
   save();
 }
 
+const goHome = () => { if (app.tab !== 'today') go(() => { app.tab = 'today'; app.list = null; }); };
 // Une notification vient d'être touchée : on ouvre ce qu'elle rappelait.
 async function tapped() {
   const go = await takeTap();
+  if (go?.m && !document.querySelector('dialog[open]') && !editing()) return goHome();
   if (go && !editing()) openTap(go);
 }
 navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'tap') tapped(); if (e.data === 'in') app.onSave(); });

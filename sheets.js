@@ -14,6 +14,7 @@ import { findView } from './find.js';
 import { countView } from './count.js';
 import * as P from './push.js';
 import { changesView, remember } from './changes.js';
+import { startTri, triView, TRI_ACTIONS } from './tri.js';
 import { NEWS } from './news.js';
 import { homeOptions, everyOptions } from './tasks.js';
 import { scroller, calm, EASE } from './motion.js';
@@ -421,7 +422,7 @@ const pushSays = e => PUSH_SAYS[e.why] ?? PUSH_SAYS.other;
 function openInbox() {
   const list = P.inbox();
   openSheet(`<div class="sheet-body" id="inbox">${sheetHead('Notifications')}
-    ${list.length ? `<ul class="notes">${list.map(n => `<li><button type="button" class="note-row" data-act="note-open" data-id="${esc(n.tag)}"><b>${esc(n.title)}</b><small>${esc(n.body)}</small></button><button type="button" class="round" data-act="note-drop" data-id="${esc(n.tag)}" aria-label="Effacer ${esc(n.title)}">${ICON.close}</button></li>`).join('')}</ul>
+    ${list.length ? `<ul class="notes">${list.map(n => `<li><button type="button" class="note-row" data-act="note-open" data-id="${esc(n.tag)}"><b>${esc(n.title)}</b><small>${esc(n.body || L.nowTime(new Date(n.at)))}</small></button><button type="button" class="round" data-act="note-drop" data-id="${esc(n.tag)}" aria-label="Effacer ${esc(n.title)}">${ICON.close}</button></li>`).join('')}</ul>
     ${list.length > 1 ? '<button type="button" class="quiet wide" data-act="note-clear">Tout effacer</button>' : ''}` : '<p class="hint">Rien à traiter pour le moment.</p>'}</div>`, openInbox);
 }
 async function dropNotes(tags) { await P.discard(tags); app.render(); if ($('#inbox')) { if (P.inbox().length) openInbox(); else dismiss(); } app.onSave(); }
@@ -831,6 +832,7 @@ async function deliver(name, type, text) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   return true;
 }
+const drawTri = () => openSheet(triView(sheetHead), drawTri, true);
 // Avant la copie, ce qui a changé depuis la dernière.
 function openBackup() {
   openSheet(`<div class="sheet-body" id="backup">${sheetHead('Enregistrer une copie')}${changesView()}
@@ -872,7 +874,7 @@ const change = fn => el => { draft.touched = true; fn(el); renderEditor(); };
 export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
-  ...RECALL, ...NOTES,
+  ...RECALL, ...NOTES, ...TRI_ACTIONS, 'tri-open': () => { startTri(); drawTri(); },
   push: () => openPush(), 'push-trial': pushTrial, 'push-check': pushCheck, 'push-forget': async () => { await P.unlink().catch(() => {}); app.onSave(); app.render(); openPush(); toast('Notifications retirées'); },
   counts: openCounts, 'count-pick': el => saveCount(el.dataset.title, el.dataset.day, true), 'count-drop': el => dropCount(el.dataset.id),
   find: openFind, news: openNews, 'find-day': el => openDay(el.dataset.day), 'find-item': el => editItem(el.dataset.kind, el.dataset.id),

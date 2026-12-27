@@ -1,4 +1,5 @@
 // L'onglet Tâches, dans l'esprit de Things : recherche, listes, projets à sections, et une carte qui s'ouvre sur place.
+import { triable } from './tri.js';
 import * as L from './logic.js';
 import { app, $, esc, save, commit, toast, snapshot, undoTo, ICON, LISTS, NO_LIST } from './store.js';
 import { row, head, round, fold, barTop, hasLink, linked, linkChips } from './parts.js';
@@ -119,7 +120,7 @@ function viewList() {
     body = ul(tasks.filter(t => !known.has(t.section)), { place: false }, { home: id }) + sections.map(s => `<div class="section"><h3 data-k="s-${esc(s.id)}"><span>${esc(s.title)}</span>
         <button type="button" data-act="edit-section" data-section="${esc(s.id)}" aria-label="Options de ${esc(s.title)}">${ICON.more}</button></h3>
         ${ul(tasks.filter(t => t.section === s.id), { place: false }, { section: s.id, home: id })}</div>`).join('');
-  } else body = ul(tasks, { place: !!smart, date: id !== 'today' || tasks.some(t => t.date < today) }, area ? { home: id } : {});
+  } else body = (id === 'today' && triable() ? `<button type="button" class="notice" data-act="tri-open"><span><b>Trier les ${triable()} tâches en retard</b></span>${ICON.next}</button>` : '') + ul(tasks, { place: !!smart, date: id !== 'today' || tasks.some(t => t.date < today) }, area ? { home: id } : {});
 
   const icon = smart ? `<span class="tile-icon deck-${id}">${deckIcon(id)}</span>` : area ? mark(area) : ring(project, true), name = esc(smart ?? home.title);
   const heading = label => `<div class="strip-head" data-k="h-${label}"><h2>${label}</h2></div>`;

@@ -1,4 +1,5 @@
 // Accueil : un bandeau (score, prochain rendez-vous, prochaine étape), puis tâches, eau, météo et routines.
+import { triable } from './tri.js';
 import { inbox } from './push.js';
 import * as L from './logic.js';
 import { app, esc, ICON } from './store.js';
@@ -193,6 +194,8 @@ const weekHasData = w => w.total + w.tasksDone > 0 || w.night !== null;
 function notice(now) {
   const { state, today } = app, end = L.weekEnd(today);
   if ((L.weekday(today) ? L.weekday(today) === 1 : now.getHours() >= 18) && state.reviews.week !== end && weekHasData(L.weekReview(state, end))) return `<button type="button" class="notice week-card" data-act="review-week"><span><b>Ta semaine est prête</b><small>Tâches, routines et sommeil</small></span>${ICON.next}</button>`;
+  const late = triable();
+  if (late) return `<button type="button" class="notice" data-act="tri-open"><span><b>${late} tâches en retard</b><small>Les trier en une minute</small></span>${ICON.next}</button>`;
   if (L.backupDue(state, today)) return `<div class="notice"><span><b>Sauvegarder Kairo</b><small>${state.backup.last ? `Dernière copie il y a ${L.daysSince(state.backup.last, today)} jours` : 'Aucune copie pour l\'instant'}</small></span><button type="button" class="round" data-act="backup-later" aria-label="Plus tard">${ICON.close}</button>
     <button type="button" class="quiet white" data-act="backup">Enregistrer</button></div>`;
   const s = L.suggestion(state, today);

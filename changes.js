@@ -72,7 +72,7 @@ export function changes(old, now, today) {
   const shelves = measure('Rayons des courses', old.aisles, now.aisles, 'article');
   group('Réglages', [...set('Prénom', 'name', x => x || 'aucun'), ...set('Ville de la météo', 'place', x => x?.name ?? 'aucune'), ...set("Objectif d'eau", 'waterGoal', L.liters), ...set("Taille d'un verre", 'waterGlass', x => `${x} ml`),
     ...set('Objectif de pas', 'stepGoal', x => x.toLocaleString('fr-FR')), ...set('Objectif de distance', 'walkGoal', x => (x ? `${x} km` : 'aucun')), ...set('Objectif de sommeil', 'sleepGoal', L.duration),
-    ...set('Fenêtre du soir', 'eveningAt', x => `${x} h`), ...set('Délai des rendez-vous', 'pushBefore', x => `${x} min`), ...(flips ? [{ type: '~', name: "Options d'affichage et de notification", n: flips, detail: plural(flips, 'changement') }] : []), ...shelves]);
+    ...set('Fenêtre du soir', 'eveningAt', x => `${x} h`), ...set('Résumé du matin', 'morningAt', x => (Number.isFinite(x) ? L.toTime(x) : 'au lever')), ...set('Délai des rendez-vous', 'pushBefore', x => `${x} min`), ...(flips ? [{ type: '~', name: "Options d'affichage et de notification", n: flips, detail: plural(flips, 'changement') }] : []), ...shelves]);
   return groups;
 }
 export function tally(groups) {

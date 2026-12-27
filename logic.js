@@ -58,6 +58,7 @@ export const emptyState = () => ({
   nights: {}, sleepGoal: 480, aisles: {}, // aisles : rayon choisi à la main pour un article ; { bed, up } rangé au jour du lever ; objectif en minutes
   backup: { last: '', later: '' }, // jour de la dernière copie, et du dernier « plus tard »
   pushBefore: 15, // minutes entre la notification et le rendez-vous
+  morningAt: null, // résumé du matin, en minutes depuis minuit ; null : l'heure de la routine du lever
   eveningAt: 20, // heure à partir de laquelle s'ouvre la fenêtre du soir
   counts: [], // comptes à rebours : { id, title, date, cal } ; cal : l'événement vient de l'agenda
   hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
@@ -90,6 +91,7 @@ export function setWater(state, key, by) {
   if (key === 'stepGoal') state.stepGoal = clamp(state.stepGoal + by, 1000, 50000, 10000);
   else if (key === 'sleepGoal') state.sleepGoal = clamp(state.sleepGoal + by, 240, 720, 480);
   else if (key === 'eveningAt') state.eveningAt = clamp(state.eveningAt + by, 17, 23, 20);
+  else if (key === 'morningAt') state.morningAt = clamp(toMinutes(morningTime(state, dayKey(new Date()))) + by, 240, 720, 450);
   else if (key === 'pushBefore') state.pushBefore = clamp(state.pushBefore + by, 0, 120, 15);
   else if (key === 'walkGoal') state.walkGoal = clamp(state.walkGoal + by, 0, 100, 0);
   else if (key === 'waterGoal') state.waterGoal = clamp(state.waterGoal + by, 250, 6000, 1500);
@@ -149,7 +151,7 @@ export function normalize(raw) {
     nights: Object.fromEntries(Object.entries(isObject(raw.nights) ? raw.nights : {}).filter(([d, n]) => isDay(d) && isTime(n?.bed) && isTime(n.up) && asleep(n)).map(([d, n]) => [d, { bed: n.bed, up: n.up }])),
     sleepGoal: clamp(raw.sleepGoal, 240, 720, 480),
     backup: { last: isDay(raw.backup?.last) ? raw.backup.last : '', later: isDay(raw.backup?.later) ? raw.backup.later : '' },
-    eveningAt: clamp(raw.eveningAt, 17, 23, 20), pushBefore: clamp(raw.pushBefore, 0, 120, 15),
+    eveningAt: clamp(raw.eveningAt, 17, 23, 20), pushBefore: clamp(raw.pushBefore, 0, 120, 15), morningAt: Number.isFinite(raw.morningAt) ? clamp(raw.morningAt, 240, 720, 450) : null,
     aisles: Object.fromEntries(Object.entries(isObject(raw.aisles) ? raw.aisles : {}).filter(([, v]) => typeof v === 'string').slice(0, 500).map(([k, v]) => [text(k, 200), text(v, 20)])),
     counts: (Array.isArray(raw.counts) ? named(raw.counts) : []).filter(c => isDay(c.date) && c.title).slice(0, 30).map(c => ({ id: c.id, title: text(c.title, 80), date: c.date, ...(c.cal ? { cal: true } : {}) })),
     hide: flags(raw.hide), closed: flags(raw.closed),
@@ -262,9 +264,9 @@ export function occurrences(state, day, today) {
 }
 
 // Les rappels des deux semaines à venir : ce qui a une heure et reste à faire, les rendez-vous un peu avant l'heure,
-// les anniversaires à 9 h. Ce qui tombe à la même minute tient en un rappel, sauf les rendez-vous et les anniversaires, à part.
+// les anniversaires à 9 h. Pour une routine ou une tâche, le nom seul : elle sonne à l'heure, et la note se lit en la touchant. Ce qui tombe à la même minute tient en un rappel, sauf les rendez-vous et les anniversaires, à part.
 const BIRTHDAY_AT = '09:00';
-export function reminders(state, today, now, eventsOn = () => [], days = 14, max = 250) {
+export function reminders(state, today, now, eventsOn = () => [], days = 14, max = 250, sky = () => '') {
   const groups = new Map();
   const moment = (day, time, before = 0) => { const [y, m, d] = day.split('-').map(Number), minutes = toMinutes(time); return new Date(y, m - 1, d, Math.floor(minutes / 60), minutes % 60 - before).getTime(); };
   const add = (type, day, time, title, note, before, open, key, at = moment(day, time, before)) => {
@@ -281,6 +283,13 @@ export function reminders(state, today, now, eventsOn = () => [], days = 14, max
   for (let n = 0; n < days; n++) {
     const day = addDays(today, n), whole = d => eventsOn(d).filter(e => e.allDay);
     for (const o of occurrences(state, day, today)) if (o.time && !o.done && !o.skipped && !state.hide[`push:${o.kind}s`]) add('r', day, o.time, o.title, o.note, 0, 15, o.key);
+    if (!state.hide['push:morning']) {
+      // La routine du lever, à la même minute, se fond dans le résumé : une seule notification au réveil.
+      const time = morningTime(state, day), at = moment(day, time), up = groups.get(`r${at}`), wake = up ? occurrences(state, day, today).filter(o => o.kind === 'routine' && o.time === time && isWake(o.title) && up.keys.some(k => k[1] === o.key)) : [];
+      if (wake.length && up.keys.length === wake.length) groups.delete(`r${at}`);
+      else if (wake.length) { up.keys = up.keys.filter(k => !wake.some(o => o.key === k[1])); up.list = up.list.filter(x => !wake.some(o => o.title.slice(0, 120) === x.title)); }
+      if (at > now) groups.set(`m${at}`, { id: `m${at}`, type: 'm', at, until: at + 3 * 3600000, list: [], keys: wake.length ? wake.map(o => [day, o.key]) : [[day]], night: morning(state, day, eventsOn, sky), go: wake.length ? { r: wake.map(o => [day, o.key]) } : null });
+    }
     if (!state.hide['push:events']) for (const e of eventsOn(day)) if (e.time && !e.allDay && e.first === day) add('e', day, e.time, e.title, e.place, state.pushBefore, 5, 'e');
     if (!state.hide['push:birthdays']) for (const b of nextBirthdays(whole, day, 0)) add('b', day, BIRTHDAY_AT, b.title, '', 0, 12 * 60);
     if (!state.hide.evening && !state.hide['push:evening'] && state.reviews.day !== day) {
@@ -289,13 +298,12 @@ export function reminders(state, today, now, eventsOn = () => [], days = 14, max
     }
   }
   const muted = new Set(state.muted.map(m => m.id));
-  return [...groups.values()].sort((a, b) => a.at - b.at).slice(0, max + muted.size).map(({ id, type, at, until, time, list, keys, night }) => {
+  return [...groups.values()].sort((a, b) => a.at - b.at).slice(0, max + muted.size).map(({ id, type, at, until, time, list, keys, night, go }) => {
     const names = list.map(x => x.title), few = names.length < 3, note = list.length === 1 && list[0].note ? ` · ${list[0].note}` : '';
-    const base = { id, at, until, time: nowTime(new Date(at)), ...(type === 'b' ? {} : { go: type === 'r' ? { r: keys } : { [type]: keys[0][0] } }) };
-    if (type === 's') return { ...base, ...night };
+    const base = { id, at, until, time: nowTime(new Date(at)), ...(type === 'b' ? {} : { go: go ?? (type === 'r' ? { r: keys } : { [type]: keys[0][0] }) }) };
+    if (type === 's' || type === 'm') return { ...base, ...night };
     if (type === 'b') return { ...base, title: `🎂 ${names.join(', ').slice(0, 200)}`, body: names.length > 1 ? "Anniversaires aujourd'hui" : "Anniversaire aujourd'hui" };
-    const when = type === 'e' ? `Rendez-vous à ${time}` : time;
-    return { ...base, title: few ? names.join(', ') : `${names.length} ${type === 'e' ? 'rendez-vous' : 'choses à faire'}`, body: few ? `${when}${note}` : `${type === 'e' ? `À ${time} : ` : ''}${names.join(', ').slice(0, 300)}` };
+    return { ...base, title: few ? names.join(', ') : `${names.length} ${type === 'e' ? 'rendez-vous' : 'choses à faire'}`, body: few ? (type === 'e' ? `Rendez-vous à ${time}${note}` : '') : `${type === 'e' ? `À ${time} : ` : ''}${names.join(', ').slice(0, 300)}` };
   }).filter(r => !muted.has(muteKey(r))).slice(0, max);
 }
 
@@ -308,12 +316,36 @@ function evening(state, day, today, eventsOn) {
   const names = left.length > 1 ? `${each.slice(0, 3).join(', ')}${each.length > 3 ? '…' : ''}\n` : '';
   return { title, body: `${names}Demain : ${first ? `${first.title.slice(0, 80)} à ${first.time}` : 'aucun rendez-vous'}` };
 }
+// Le résumé du matin : la météo, le premier rendez-vous, les tâches du jour.
+export const morningTime = (state, day) => (Number.isFinite(state.morningAt) ? toTime(state.morningAt)
+  : state.routines.filter(r => isWake(r.title) && isScheduled(r, day)).flatMap(r => versionOn(r, day).slots).map(s => s.time).filter(t => t && t < '12:00').sort()[0] ?? '07:30');
+function morning(state, day, eventsOn, sky) {
+  const first = eventsOn(day).filter(e => e.time && !e.allDay && e.first === day).sort((a, b) => a.time.localeCompare(b.time))[0];
+  const open = state.tasks.filter(t => !t.doneOn && t.date), due = open.filter(t => t.date === day).map(t => t.title.slice(0, 50)), late = open.filter(t => t.date < day).length;
+  const tasks = due.length ? `${due.length > 1 ? `${due.length} tâches` : 'Une tâche'} : ${due.slice(0, 3).join(', ')}${due.length > 3 ? '…' : ''}` : 'Aucune tâche prévue';
+  return { title: `Bonjour${state.name ? ` ${state.name}` : ''}`, body: [sky(day), first ? `${first.title.slice(0, 80)} à ${first.time}` : 'Aucun rendez-vous', tasks + (late ? ` · ${late} en retard` : '')].filter(Boolean).join('\n') };
+}
+
+/* Les tâches en retard, de la plus ancienne à la plus récente. */
+export const lateTasks = (state, today) => state.tasks.filter(t => !t.doneOn && t.date && t.date < today).sort((a, b) => a.date.localeCompare(b.date));
+// Une heure déjà passée n'a plus de sens aujourd'hui.
+export function moveLate(task, day, today, now) {
+  task.date = day;
+  if (!day || (day === today && task.time <= now)) task.time = '';
+}
+// « Plus tard » : le week-end s'il est à plus d'un jour, lundi prochain, dans un mois, ou sans date.
+export function laterDays(today) {
+  const w = weekday(today), sat = (6 - w + 7) % 7, mon = (8 - w) % 7 || 7;
+  return [...(sat > 1 && w !== 0 ? [{ label: 'Ce week-end', day: addDays(today, sat) }] : []), { label: mon > 1 ? 'Lundi' : 'Lundi en huit', day: addDays(today, mon > 1 ? mon : 8) }, { label: 'Dans un mois', day: addEvery(today, '1 month') }, { label: 'Sans date', day: '' }];
+}
+
 // Supprimer un seul rappel à venir. Si son contenu change, il revient ; le bilan du soir, lui, change tout le temps.
-const muteKey = r => (r.id[0] === 's' ? r.id : `${r.id}|${r.title}`.slice(0, 400));
+const muteKey = r => ('sm'.includes(r.id[0]) ? r.id : `${r.id}|${r.title}`.slice(0, 400));
 export const muteReminder = (state, r, now) => { state.muted = [...state.muted.filter(m => m.at > now), { id: muteKey(r), at: r.at }]; };
 // Une notification reçue compte encore tant qu'elle n'est ni périmée, ni faite, ni remise à plus tard.
 export function stillOpen(state, today, now, n) {
   if (!(n.fin > now)) return false;
+  if (n.go?.m) return false; // le résumé du matin est lu dès que Kairo s'ouvre
   if (n.go?.s) return state.reviews.day !== n.go.s;
   if (!Array.isArray(n.go?.r)) return true;
   return n.go.r.some(([day, key]) => { const o = occurrences(state, day, today).find(x => x.key === key); return o && !o.done && !o.skipped && !state.later.some(l => l.day === day && l.key === key && l.at > now); });
