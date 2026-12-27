@@ -12,6 +12,7 @@ import { eventRow, linkChips } from './parts.js';
 import { quoteLine, quoteView, paintQuote, QUOTE_ACTIONS } from './quote.js';
 import { findView } from './find.js';
 import { countView } from './count.js';
+import * as P from './push.js';
 import { NEWS } from './news.js';
 import { homeOptions, everyOptions } from './tasks.js';
 import { scroller, calm, EASE } from './motion.js';
@@ -368,6 +369,58 @@ export function openFind() {
   $('#find-q').focus({ preventScroll: true });
 }
 const openNews = () => openSheet(`<div class="sheet-body">${sheetHead('Nouveautés')}${NEWS.map(([v, list], i) => `<section class="news"><h3>Version ${v}${i ? '' : '<small>La tienne</small>'}</h3><ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}</div>`);
+
+/* ---------- Notifications ---------- */
+
+const PUSH_SAYS = {
+  install: "Ouvre Kairo depuis son icône, sur l'écran d'accueil : dans Safari, l'iPhone ne permet pas les notifications.",
+  refused: "Les notifications sont refusées. Autorise-les dans les réglages de l'iPhone : Notifications, puis Kairo.",
+  net: "Pas de réponse à cette adresse. Vérifie-la, ainsi que ta connexion.",
+  kv: "Le programme répond, mais son espace KV n'est pas relié sous le nom KAIRO.",
+  appareil: "Ce programme est déjà relié à un autre appareil. Efface « appareil » dans l'espace KV, puis recommence.",
+  push: "L'iPhone n'a pas pu s'inscrire aux notifications. Réessaie dans un instant.",
+  send: "Kairo est relié, mais Apple a refusé l'envoi. Retire la liaison, puis recommence.",
+  other: "Cette adresse ne répond pas comme prévu. Vérifie le code collé dans Cloudflare.",
+};
+const pushSays = e => PUSH_SAYS[e.why] ?? PUSH_SAYS.other;
+function openPush(message = '', address = '') {
+  const note = message ? `<p class="hint warn" role="alert">${message}</p>` : '';
+  openSheet(`<form method="dialog" id="push">${sheetHead('Notifications')}
+    ${P.linked() ? `<p>Kairo est relié à ton programme Cloudflare. Pour l'instant, il n'envoie que des essais.</p>
+    ${note}<button type="button" class="pill full" data-act="push-trial">Essai dans 2 minutes<i>${ICON.alarm}</i></button>
+    <p class="hint" id="push-state">Touche le bouton, puis ferme Kairo et verrouille ton téléphone.</p>
+    <div class="chips"><button type="button" data-act="push-check">Vérifier</button><button type="button" class="danger" data-act="push-forget">Retirer</button></div>`
+    : `<p>Pour te prévenir quand il est fermé, Kairo a besoin d'un petit programme gratuit chez Cloudflare. Il se prépare une fois, sur ordinateur.</p>
+    <label class="field"><span class="label">Adresse du programme</span><input name="url" value="${esc(address)}" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" placeholder="kairo.ton-nom.workers.dev"></label>
+    ${note}<button class="pill full">Activer les notifications<i>${ICON.check}</i></button>
+    <p class="hint">Cloudflare ne verra que les heures : les textes sont chiffrés sur ton téléphone.</p>`}</form>`);
+}
+async function savePush(text) {
+  const url = P.readAddress(text);
+  if (!url) return problem("Colle l'adresse entière, elle finit par workers.dev.", '#push [name=url]');
+  toast('Liaison en cours…');
+  let why = '';
+  try { await P.link(url); } catch (e) { why = pushSays(e); }
+  app.render();
+  if (!$('#push')) return;
+  openPush(why, url);
+  if (!why) toast('Kairo est relié : une notification arrive');
+}
+async function pushTrial() {
+  try { await P.trial(); } catch (e) { return openPush(pushSays(e)); }
+  if ($('#push-state')) $('#push-state').textContent = "C'est parti. Ferme Kairo et verrouille ton téléphone : la notification arrive dans 2 minutes environ, jusqu'à 20 la toute première fois.";
+}
+async function pushCheck() {
+  let says;
+  try {
+    const { reveil, dernier } = await P.state();
+    says = !reveil ? "Le réveil de Cloudflare n'a pas encore tourné. Il peut mettre 15 minutes à démarrer. Ensuite, vérifie le déclencheur Cron."
+      : !dernier ? 'Le réveil fonctionne. Aucun essai envoyé pour le moment.'
+      : [200, 201].includes(dernier.envoi) ? `Dernier envoi accepté ${L.dayLabel(L.dayKey(new Date(dernier.quand)), app.today).toLowerCase()} à ${L.nowTime(new Date(dernier.quand))}.`
+      : `Dernier envoi refusé (code ${dernier.envoi}). Retire la liaison, puis recommence.`;
+  } catch (e) { says = pushSays(e); }
+  if ($('#push-state')) $('#push-state').textContent = says;
+}
 
 /* ---------- Comptes à rebours ---------- */
 
@@ -753,6 +806,7 @@ const change = fn => el => { draft.touched = true; fn(el); renderEditor(); };
 export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
+  push: () => openPush(), 'push-trial': pushTrial, 'push-check': pushCheck, 'push-forget': async () => { await P.unlink().catch(() => {}); app.render(); openPush(); toast('Notifications retirées'); },
   counts: openCounts, 'count-pick': el => saveCount(el.dataset.title, el.dataset.day, true), 'count-drop': el => dropCount(el.dataset.id),
   find: openFind, news: openNews, 'find-day': el => openDay(el.dataset.day), 'find-item': el => editItem(el.dataset.kind, el.dataset.id),
   ...QUOTE_ACTIONS(() => { openSheet(quoteView(sheetHead), null, true); paintQuote(); }),
@@ -889,6 +943,7 @@ sheet.addEventListener('submit', e => {
   const data = new FormData(e.target);
   if (e.target.id === 'editor') return saveDraft();
   if (e.target.id === 'place') return savePlace(data);
+  if (e.target.id === 'push') return savePush(String(data.get('url')));
   if (e.target.id === 'count') return saveCount(String(data.get('title')), String(data.get('date')), false);
   if (e.target.id === 'section') return saveSection(String(data.get('title')).trim());
   if (e.target.id === 'city') return findCity(String(data.get('q')).trim());

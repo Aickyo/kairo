@@ -1,4 +1,5 @@
 // L'onglet Réglages : tout ce qui se règle, au même endroit.
+import { linked as pushLinked } from './push.js';
 import * as L from './logic.js';
 import { app, $, esc, ICON, LISTS, VERSION } from './store.js';
 import * as agenda from './agenda.js';
@@ -53,7 +54,7 @@ export function viewSettings() {
     none: "Sur iPhone, ajoute d'abord Kairo à l'écran d'accueil pour les notifications." }[notif] ?? '';
   const pages = {
     general: ['Général', () => group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)
-      + group('Rappels', link('ics', 'Ajouter mes rappels au Calendrier') + (notif === 'default' ? link('notify', 'Activer la pastille et les notifications') : ''),
+      + group('Rappels', link('push', 'Notifications', pushLinked() ? 'Reliées' : 'À activer') + link('ics', 'Ajouter mes rappels au Calendrier') + (notif === 'default' ? link('notify', 'Activer la pastille et les notifications') : ''),
       `Le téléphone sonne ainsi même quand Kairo est fermé. Refais-le quand tu changes un horaire, en supprimant l'ancien événement. ${notifHint}`)
       + group('Données', link('backup', 'Enregistrer une copie', state.backup.last ? L.toDate(state.backup.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Jamais') + link('restore', 'Restaurer une copie') + show('home:backup', 'Me le rappeler chaque mois') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tout reste sur cet appareil. Sur iPhone, choisis « Enregistrer dans Fichiers », puis iCloud Drive.')
       + `<section class="set"><h2>À propos</h2><div class="set-box">${link('news', 'Version', VERSION)}</div><p class="hint" id="version-note">${versionNote()}</p></section>`],

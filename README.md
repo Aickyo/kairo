@@ -58,6 +58,7 @@ Tout est enregistré sur ton appareil. Kairo n'a ni serveur ni statistiques de v
 | Carte | La zone affichée | IGN et OpenFreeMap |
 | Agenda Proton | Rien depuis le téléphone, qui télécharge une copie chiffrée (AES-256) | GitHub |
 | Lecture de l'agenda à la demande | Ta clé GitHub | GitHub |
+| Notifications (à l'essai) | Les heures, et des textes chiffrés que seul ton téléphone peut lire | Ton programme Cloudflare, puis Apple |
 
 ## Brancher le reste
 
@@ -96,6 +97,22 @@ Proton peut mettre plusieurs heures à répercuter un changement. GitHub arrête
 3. Colle-la dans Kairo : **Réglages → Accueil → Clé des horaires**.
 
 La gare du widget est fixée dans le code. Les trajets, eux, marchent dans toute l'Île-de-France.
+
+</details>
+
+<details>
+<summary><b>Les notifications (à l'essai)</b></summary>
+
+<br>
+
+Une application web fermée ne peut pas se réveiller seule. Un petit programme gratuit chez Cloudflare s'en charge. Pour l'instant, il n'envoie que des notifications d'essai.
+
+1. Crée un compte sur [dash.cloudflare.com](https://dash.cloudflare.com).
+2. **Workers & Pages → Create application → Start with Hello World!** Nomme-le `kairo`, puis **Deploy**.
+3. **Edit code** : remplace tout par le contenu de [`cloudflare/kairo.js`](cloudflare/kairo.js), puis **Deploy**.
+4. Page **Workers KV** : crée un espace nommé `kairo`. Dans le programme, onglet **Bindings → Add binding → KV namespace**, avec `KAIRO` comme nom de variable.
+5. Dans le programme, **Settings → Triggers → Cron Triggers** : ajoute `* * * * *`.
+6. Dans Kairo, sur le téléphone : **Réglages → Général → Notifications**, et colle l'adresse du programme.
 
 </details>
 
