@@ -121,7 +121,7 @@ export function normalize(raw) {
     date: isDay(t.date) ? t.date : null, time: isTime(t.time) ? t.time : '', doneOn: isDay(t.doneOn) ? t.doneOn : null,
     ...(isEvery(t.every) ? { every: t.every } : {}), ...(t.next ? { next: text(t.next, 40) } : {}),
     ...(t.buy ? { buy: true } : {}), urgent: !!t.urgent, home: homes.has(t.home) ? t.home : '', ...(t.via ? { via: true } : {}),
-    ...(t.section ? { section: text(t.section, 40) } : {}), ...(Array.isArray(t.checks) ? { checks: named(t.checks).map(c => ({ id: c.id, title: c.title, done: !!c.done })) } : {}),
+    ...(t.section ? { section: text(t.section, 40) } : {}), ...(Array.isArray(t.checks) ? { checks: named(t.checks).map(c => ({ id: c.id, title: c.title, done: !!c.done, ...(c.done && isDay(c.on) ? { on: c.on } : {}) })) } : {}),
   }));
   const flags = o => Object.fromEntries(Object.entries(isObject(o) ? o : {}).filter(([, v]) => v).map(([k]) => [k, true]));
   const p = raw.place;
@@ -300,14 +300,17 @@ export function toggle(state, kind, id, key, day, now) {
 // Le mode courses : tout ce qui reste dans un domaine et ses projets, puis ce qui vient d'être pris.
 // Une tâche à étapes (« Légumes » : carottes, poireaux) laisse la place à ses étapes ; sub rappelle son nom.
 // Une tâche prévue pour plus tard attend son jour.
+// La tâche « Courses » contient les articles : elle-même n'en est pas un. Un article pris un autre jour (on) n'est plus montré.
+export const isBasket = t => /^(?:(?:faire )?(?:les |mes |des )?)courses?$/.test(bare(t.title).trim());
 export function shopList(state, home, today) {
   const todo = [], done = [];
   for (const place of [{ id: home, title: '' }, ...state.projects.filter(p => p.area === home)]) {
     for (const t of state.tasks.filter(x => x.home === place.id)) {
       const item = { key: t.id, id: t.id, step: null, title: t.title, sub: place.title, done: !!t.doneOn }, steps = t.checks ?? [];
       if (t.doneOn ? t.doneOn !== today : t.date > today) continue;
+      if (isBasket(t) && !steps.length) continue;
       if (!steps.length || (t.doneOn && steps.some(c => !c.done))) { (t.doneOn ? done : todo).push(item); continue; }
-      steps.forEach((c, step) => (c.done ? done : todo).push({ ...item, key: `${t.id}/${c.id}`, step, title: c.title, sub: t.title, done: !!c.done }));
+      steps.forEach((c, step) => { if (!c.done || !c.on || c.on === today) (c.done ? done : todo).push({ ...item, key: `${t.id}/${c.id}`, step, title: c.title, sub: isBasket(t) ? '' : t.title, done: !!c.done }); });
     }
   }
   return { todo, done };

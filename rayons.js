@@ -1,5 +1,7 @@
 // Les rayons du magasin : à quel rayon va un article, d'après son nom, et ce que l'on achète d'habitude.
 
+import * as L from './logic.js';
+
 // Dans l'ordre d'un supermarché : le frais et le surgelé avant la caisse, le lourd au milieu.
 const WORDS = {
   legumes: `pomme de terre|patate|patate douce|carotte|tomate|tomate cerise|salade|laitue|roquette|mache|epinard|poireau|oignon|echalote|ail|courgette|aubergine|poivron|concombre|cornichon frais|avocat|brocoli|chou|chou fleur|chou de bruxelles|champignon|haricot vert|petit pois|radis|navet|betterave|celeri|fenouil|artichaut|asperge|courge|potiron|potimarron|butternut|citrouille|endive|panais|gingembre|persil|basilic|coriandre|menthe|ciboulette|thym|romarin|herbe|legume|fruit|pomme|poire|banane|orange|clementine|mandarine|citron|citron vert|pamplemousse|kiwi|raisin|fraise|framboise|myrtille|mure|cerise|abricot|peche|nectarine|prune|melon|pasteque|ananas|mangue|grenade|figue|litchi|datte|noix de coco|chataigne`,
@@ -49,8 +51,33 @@ export function habits(state, home, today, max = 12) {
   };
   for (const t of state.tasks) {
     if (!homes.has(t.home)) continue;
-    if (t.checks?.length) for (const c of t.checks) note(c.title, !!c.done, t.doneOn ?? today, false);
-    else note(t.title, !!t.doneOn, t.doneOn ?? '', t.buy);
+    if (t.checks?.length) for (const c of t.checks) note(c.title, !!c.done, c.on ?? t.doneOn ?? today, t.buy || L.isBasket(t));
+    else if (!L.isBasket(t)) note(t.title, !!t.doneOn, t.doneOn ?? '', t.buy);
   }
   return [...found].filter(([name]) => !here.has(name)).map(([, x]) => x).sort((a, b) => b.count - a.count || b.day.localeCompare(a.day)).slice(0, max);
+}
+
+// Les articles vont dans une seule tâche, « Courses » : celle en cours, sinon celle finie aujourd'hui (elle se rouvre), sinon une nouvelle.
+export function intoBasket(state, home, titles, today, now = new Date()) {
+  if (!titles.length) return '';
+  const all = state.tasks.filter(t => t.home === home && L.isBasket(t));
+  let task = all.find(t => !t.doneOn && !(t.date > today)) ?? all.find(t => t.doneOn === today && !t.every), last = '';
+  if (!task) state.tasks.push(task = { id: L.uid(), title: 'Courses', note: '', date: null, time: '', doneOn: null, urgent: false, home });
+  else if (task.doneOn) L.toggle(state, 'task', task.id, task.id, today, now);
+  task.checks ??= [];
+  for (const title of titles) {
+    // Déjà pris aujourd'hui : on le remet à prendre plutôt que de l'écrire deux fois.
+    let c = task.checks.find(x => x.done && (x.on ?? today) === today && nameOf(x.title) === nameOf(title));
+    if (c) { c.done = false; delete c.on; } else task.checks.push(c = { id: L.uid(), title: title.slice(0, 200), done: false });
+    last = `${task.id}/${c.id}`;
+  }
+  return last;
+}
+// Les articles ajoutés un par un par les versions d'avant rejoignent « Courses ». Une tâche que tu as complétée (note, date…) reste à part.
+export function gather(state, home, today) {
+  const loose = state.tasks.filter(t => t.buy && t.home === home && !t.doneOn && !t.note && !t.date && !t.urgent && !t.every && !t.section && !t.checks?.length && !L.isBasket(t));
+  if (!loose.length) return 0;
+  state.tasks = state.tasks.filter(t => !loose.includes(t));
+  intoBasket(state, home, loose.map(t => t.title), today);
+  return loose.length;
 }

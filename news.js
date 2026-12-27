@@ -1,5 +1,6 @@
 // Ce qui change à chaque version, du plus récent au plus ancien. La première est celle de VERSION (store.js).
 export const NEWS = [
+  ['6.33', ["La recherche s'ouvre dans une zone en haut : l'accueil reste visible derrière.", 'Le mode courses range tous les articles dans une seule tâche « Courses ».']],
   ['6.32', ['La recherche partout est plus simple et ne bouge plus quand le clavier s\'ouvre.', 'Le mot cherché ressort en couleur dans les résultats.']],
   ['6.31', ['La recherche partout s\'ouvre en haut : le clavier ne la cache plus.']],
   ['6.30', ["Tes trajets fréquents s'affichent en haut de « Faire un trajet », avec le prochain départ.", 'Touche le S&P 500 dans le bilan du soir pour voir sa courbe.', "Tire l'accueil vers le bas pour chercher partout.", 'Les nouveautés sont ici, sous le numéro de version.']],

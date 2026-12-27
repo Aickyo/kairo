@@ -1,7 +1,7 @@
 // Le mode courses, ouvert depuis le bouton + : la liste du quotidien en plein écran, à cocher d'une main. Ce qui est pris descend en bas.
 import * as L from './logic.js';
 import { app, $, esc, save, toast, ICON } from './store.js';
-import { AISLES, aisleOf, habits, nameOf } from './rayons.js';
+import { AISLES, aisleOf, gather, habits, intoBasket, nameOf } from './rayons.js';
 import { calm, EASE } from './motion.js';
 
 let home = '', later = 0, lock = null;
@@ -54,7 +54,9 @@ function tick(el) {
   if (!task) return paintShop();
   if (step === undefined) L.toggle(app.state, 'task', id, id, app.today, new Date()); else {
     // La dernière étape prise termine la tâche ; en reposer une la rouvre.
-    task.checks[step].done = !task.checks[step].done;
+    const c = task.checks[step];
+    c.done = !c.done;
+    if (c.done) c.on = app.today; else delete c.on;
     if (task.checks.every(c => c.done) !== !!task.doneOn) L.toggle(app.state, 'task', id, id, app.today, new Date());
   }
   save();
@@ -67,15 +69,16 @@ function tick(el) {
   clearTimeout(later);
   later = setTimeout(paintShop, 450);
 }
-// « Pain, lait, œufs » : un article par virgule. Ce qui est déjà dans la liste n'est pas ajouté deux fois.
+// « Pain, lait, œufs » : un article par virgule, tous dans la tâche « Courses ». Ce qui est déjà dans la liste n'est pas ajouté deux fois.
 function put(text) {
   const names = text.split(/[;\n]|,(?!\d)/).map(s => s.trim()).filter(Boolean), here = new Set(L.shopList(app.state, home, app.today).todo.map(x => nameOf(x.title)));
-  let last = '';
+  const fresh = [];
   for (const title of names) {
     if (here.has(nameOf(title))) { if (names.length === 1) toast(`« ${title} » est déjà dans la liste`); continue; }
     here.add(nameOf(title));
-    app.state.tasks.push({ id: last = L.uid(), title: title.slice(0, 200), note: '', date: null, time: '', doneOn: null, urgent: false, home, buy: true });
+    fresh.push(title);
   }
+  const last = intoBasket(app.state, home, fresh, app.today);
   save();
   paintShop();
   return last;
@@ -116,4 +119,4 @@ $('#sheet').addEventListener('close', () => {
 });
 
 // open : affiche la feuille.
-export const SHOP_ACTIONS = open => ({ shop: id => { home = id; open(); count(); awake(); }, 'shop-tick': tick, 'shop-add': add, 'shop-usual': el => put(el.dataset.title) });
+export const SHOP_ACTIONS = open => ({ shop: id => { home = id; if (gather(app.state, home, app.today)) save(); open(); count(); awake(); }, 'shop-tick': tick, 'shop-add': add, 'shop-usual': el => put(el.dataset.title) });

@@ -235,7 +235,7 @@ export const EDIT_ACTIONS = {
   'e-day': redraw(el => { edit.date = el.dataset.day || null; edit.dated = true; if (!edit.date) edit.time = ''; }),
   'e-urgent': redraw(() => { edit.urgent = !edit.urgent; }),
   'e-add-check': () => addCheck(edit.checks.length),
-  'e-check': redraw(el => { const c = edit.checks[el.dataset.i]; c.done = !c.done; }),
+  'e-check': redraw(el => { const c = edit.checks[el.dataset.i]; c.done = !c.done; if (c.done) c.on = app.today; else delete c.on; }),
   'e-check-del': redraw(el => { edit.checks.splice(Number(el.dataset.i), 1); }),
 };
 function addCheck(at) {

@@ -27,14 +27,14 @@ function openSheet(html, redraw = null, popup = false) {
   document.body.append(toastEl);
   sheet.innerHTML = html;
   sheet.classList.toggle('shop', !!$('#shop')); // plein écran
-  sheet.classList.toggle('find', !!$('#find')); // plein écran, champ en haut : le clavier ne peut pas le couvrir
+  sheet.classList.toggle('find', !!$('#find')); // une zone en haut : le clavier ne peut pas la couvrir
   if (!sheet.open) sheet.showModal(); else sheet.append(toastEl);
   sheet.scrollTop = scroll;
 }
 // Fermer en douceur : la feuille redescend. from : où le doigt l'a laissée.
 function dismiss(from = 0) {
-  if (sheet.matches('.find')) { document.activeElement?.blur(); return sheet.close(); }
-  if (sheet.matches('.popup') && !calm.matches) {
+  if (sheet.matches('.find')) document.activeElement?.blur();
+  if (sheet.matches('.popup, .find') && !calm.matches) {
     sheet.animate([{}, { transform: 'scale(.94)', opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' });
     return void setTimeout(() => { sheet.getAnimations().forEach(a => a.cancel()); sheet.close(); }, 150);
   }
