@@ -23,7 +23,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 html.short { --safe-b: 0px; }
 /* Depuis iOS 26, l'iPhone floute le haut des applications web, jusqu'à 40 points sous l'heure : on commence plus bas. */
 :root { --safe-t: env(safe-area-inset-top, 0px); }
-@supports (-webkit-touch-callout: none) { @media (display-mode: standalone) and (orientation: portrait) and (max-width: 899px) { :root { --safe-t: calc(env(safe-area-inset-top, 0px) + 26px); } } }
+@supports (-webkit-touch-callout: none) { @media (display-mode: standalone) and (orientation: portrait) and (max-width: 899px) { :root { --safe-t: calc(env(safe-area-inset-top, 0px) + 14px); } } }
 #scroll { position: fixed; inset: 0; overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
 body { background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.35; letter-spacing: -.012em; }
