@@ -105,7 +105,7 @@ La gare du widget est fixée dans le code. Les trajets, eux, marchent dans toute
 
 <br>
 
-Une application web fermée ne peut pas se réveiller seule. Un petit programme gratuit chez Cloudflare s'en charge, pour les routines et les tâches qui ont une heure, les rendez-vous, les anniversaires, le résumé du matin et le bilan du soir.
+Une application web fermée ne peut pas se réveiller seule. Un petit programme gratuit chez Cloudflare s'en charge, pour les routines et les tâches qui ont une heure, les rendez-vous, les anniversaires, l'eau, le résumé du matin et le bilan du soir.
 
 1. Crée un compte sur [dash.cloudflare.com](https://dash.cloudflare.com).
 2. **Workers & Pages → Create application → Start with Hello World!** Nomme-le `kairo`, puis **Deploy**.

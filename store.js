@@ -2,7 +2,7 @@
 import * as L from './logic.js';
 
 // Le numéro prévu. Les réglages affichent celui de GitHub (settings.js), et celui-ci seulement tant qu'il n'a pas pu être lu.
-export const VERSION = '7.3';
+export const VERSION = '7.4';
 const STORE = 'kairo:v1';
 export const $ = selector => document.querySelector(selector);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

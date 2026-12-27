@@ -1082,7 +1082,7 @@ code { font-size: .92em; background: #232328; padding: 1px 6px; border-radius: 6
 #upcoming h3::first-letter { text-transform: uppercase; }
 #upcoming h3 { margin: 0 4px 8px; font-size: 15px; color: var(--soft); }
 .push-warn { margin: 0 4px 18px; }
-.bell { position: relative; flex: none; align-self: flex-start; margin: -6px 0; }
+.bell { position: relative; flex: none; align-self: flex-start; margin: 0 0 -8px; }
 .bell b { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: #ff453a; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
 
 /* Avant une copie : ce qui a changé */

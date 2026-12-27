@@ -337,6 +337,7 @@ export function openTap(go) {
   if (document.querySelector('dialog[open] :is(input:not([type=hidden], [type=file]), textarea)')) return toast('Ferme cette fenêtre pour retrouver ton rappel.');
   if (Array.isArray(go?.r)) { recalled = go.r.filter(x => typeof x?.[0] === 'string' && typeof x[1] === 'string'); return drawReminder(); }
   if (typeof go?.e === 'string') return openDay(go.e);
+  if (go?.w) return openWater();
   if (go?.s === app.today) { openEvening(); save(); }
 }
 const RECALL = {

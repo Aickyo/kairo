@@ -290,6 +290,10 @@ export function reminders(state, today, now, eventsOn = () => [], days = 14, max
       else if (wake.length) { up.keys = up.keys.filter(k => !wake.some(o => o.key === k[1])); up.list = up.list.filter(x => !wake.some(o => o.title.slice(0, 120) === x.title)); }
       if (at > now) groups.set(`m${at}`, { id: `m${at}`, type: 'm', at, until: at + 3 * 3600000, list: [], keys: wake.length ? wake.map(o => [day, o.key]) : [[day]], night: morning(state, day, eventsOn, sky), go: wake.length ? { r: wake.map(o => [day, o.key]) } : null });
     }
+    for (const { time, least, drunk } of thirst(state, day, today)) {
+      const at = moment(day, time);
+      if (at > now) groups.set(`w${at}`, { id: `w${at}`, type: 'w', at, until: at + 90 * 60000, list: [], keys: [], go: { w: day, least }, night: { title: 'Pense à boire', body: `${liters(drunk)} sur ${liters(state.waterGoal)}` } });
+    }
     if (!state.hide['push:events']) for (const e of eventsOn(day)) if (e.time && !e.allDay && e.first === day) add('e', day, e.time, e.title, e.place, state.pushBefore, 5, 'e');
     if (!state.hide['push:birthdays']) for (const b of nextBirthdays(whole, day, 0)) add('b', day, BIRTHDAY_AT, b.title, '', 0, 12 * 60);
     if (!state.hide.evening && !state.hide['push:evening'] && state.reviews.day !== day) {
@@ -301,7 +305,7 @@ export function reminders(state, today, now, eventsOn = () => [], days = 14, max
   return [...groups.values()].sort((a, b) => a.at - b.at).slice(0, max + muted.size).map(({ id, type, at, until, time, list, keys, night, go }) => {
     const names = list.map(x => x.title), few = names.length < 3, note = list.length === 1 && list[0].note ? ` · ${list[0].note}` : '';
     const base = { id, at, until, time: nowTime(new Date(at)), ...(type === 'b' ? {} : { go: go ?? (type === 'r' ? { r: keys } : { [type]: keys[0][0] }) }) };
-    if (type === 's' || type === 'm') return { ...base, ...night };
+    if ('smw'.includes(type)) return { ...base, ...night };
     if (type === 'b') return { ...base, title: `🎂 ${names.join(', ').slice(0, 200)}`, body: names.length > 1 ? "Anniversaires aujourd'hui" : "Anniversaire aujourd'hui" };
     return { ...base, title: few ? names.join(', ') : `${names.length} ${type === 'e' ? 'rendez-vous' : 'choses à faire'}`, body: few ? (type === 'e' ? `Rendez-vous à ${time}${note}` : '') : `${type === 'e' ? `À ${time} : ` : ''}${names.join(', ').slice(0, 300)}` };
   }).filter(r => !muted.has(muteKey(r))).slice(0, max);
@@ -315,6 +319,14 @@ function evening(state, day, today, eventsOn) {
   const each = [...new Set(left)].map(t => { const n = left.filter(x => x === t).length; return n > 1 ? `${t} ×${n}` : t; });
   const names = left.length > 1 ? `${each.slice(0, 3).join(', ')}${each.length > 3 ? '…' : ''}\n` : '';
   return { title, body: `${names}Demain : ${first ? `${first.title.slice(0, 80)} à ${first.time}` : 'aucun rendez-vous'}` };
+}
+// Boire : trois moments par jour, et un rappel seulement s'il manque plus d'un verre par rapport à une journée régulière (8 h à 21 h).
+// Rien pour qui ne note plus son eau depuis une semaine.
+const DRINK_AT = ['11:00', '15:00', '18:30'];
+function thirst(state, day, today) {
+  if (state.hide['push:water'] || (state.hide['home:water'] && state.hide['health:water']) || !Object.entries(state.water).some(([d, ml]) => ml > 0 && d <= today && daysSince(d, today) < 7)) return [];
+  const drunk = state.water[day] ?? 0;
+  return DRINK_AT.map(time => ({ time, least: Math.round(state.waterGoal * (toMinutes(time) - 480) / 780 - state.waterGlass), drunk })).filter(x => x.least > 0 && drunk < x.least);
 }
 // Le résumé du matin : la météo, le premier rendez-vous, les tâches du jour.
 export const morningTime = (state, day) => (Number.isFinite(state.morningAt) ? toTime(state.morningAt)
@@ -346,6 +358,7 @@ export const muteReminder = (state, r, now) => { state.muted = [...state.muted.f
 export function stillOpen(state, today, now, n) {
   if (!(n.fin > now)) return false;
   if (n.go?.m) return false; // le résumé du matin est lu dès que Kairo s'ouvre
+  if (n.go?.w) return n.go.w === today && (state.water[today] ?? 0) < n.go.least;
   if (n.go?.s) return state.reviews.day !== n.go.s;
   if (!Array.isArray(n.go?.r)) return true;
   return n.go.r.some(([day, key]) => { const o = occurrences(state, day, today).find(x => x.key === key); return o && !o.done && !o.skipped && !state.later.some(l => l.day === day && l.key === key && l.at > now); });
