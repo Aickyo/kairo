@@ -16,7 +16,7 @@ import * as P from './push.js';
 import { NEWS } from './news.js';
 import { homeOptions, everyOptions } from './tasks.js';
 import { scroller, calm, EASE } from './motion.js';
-import { agendaStatus, displayToggles, stepper } from './settings.js';
+import { agendaStatus, displayToggles, stepper, show } from './settings.js';
 
 const sheet = $('#sheet');
 let draft = null, place = null, live = null; // live : feuille à redessiner quand l'état change
@@ -383,39 +383,44 @@ const PUSH_SAYS = {
   other: "Cette adresse ne répond pas comme prévu. Vérifie le code collé dans Cloudflare.",
 };
 const pushSays = e => PUSH_SAYS[e.why] ?? PUSH_SAYS.other;
-function openPush(message = '', address = '') {
+const planned = () => L.reminders(app.state, app.today, Date.now());
+function nextReminder() {
+  const [next] = planned();
+  return next ? `Prochain rappel : ${esc(next.title)}, ${L.dayLabel(L.dayKey(new Date(next.at)), app.today).toLowerCase()} à ${next.time}.` : 'Aucun rappel à venir : il faut une routine ou une tâche avec une heure.';
+}
+function openPush(message = P.linked() && P.problem() ? PUSH_SAYS[P.problem()] : '', address = '') {
   const note = message ? `<p class="hint warn" role="alert">${message}</p>` : '';
   openSheet(`<form method="dialog" id="push">${sheetHead('Notifications')}
-    ${P.linked() ? `<p>Kairo est relié à ton programme Cloudflare. Pour l'instant, il n'envoie que des essais.</p>
-    ${note}<button type="button" class="pill full" data-act="push-trial">Essai dans 2 minutes<i>${ICON.alarm}</i></button>
-    <p class="hint" id="push-state">Touche le bouton, puis ferme Kairo et verrouille ton téléphone.</p>
-    <div class="chips"><button type="button" data-act="push-check">Vérifier</button><button type="button" class="danger" data-act="push-forget">Retirer</button></div>`
+    ${P.linked() ? `<p>${nextReminder()}</p>${note}
+    <div class="set-box">${show('push:routines', 'Routines')}${show('push:tasks', 'Tâches avec une heure')}</div>
+    <p class="hint" id="push-state">Ce que tu coches avant l'heure ne sonne pas. Ouvre Kairo au moins une fois toutes les deux semaines pour garder tes rappels.</p>
+    <div class="chips"><button type="button" data-act="push-trial">Essai</button><button type="button" data-act="push-check">Vérifier</button><button type="button" class="danger" data-act="push-forget">Retirer</button></div>`
     : `<p>Pour te prévenir quand il est fermé, Kairo a besoin d'un petit programme gratuit chez Cloudflare. Il se prépare une fois, sur ordinateur.</p>
     <label class="field"><span class="label">Adresse du programme</span><input name="url" value="${esc(address)}" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" placeholder="kairo.ton-nom.workers.dev"></label>
     ${note}<button class="pill full">Activer les notifications<i>${ICON.check}</i></button>
-    <p class="hint">Cloudflare ne verra que les heures : les textes sont chiffrés sur ton téléphone.</p>`}</form>`);
+    <p class="hint">Cloudflare ne verra que les heures : les textes sont chiffrés sur ton téléphone.</p>`}</form>`, P.linked() ? () => openPush() : null);
 }
 async function savePush(text) {
   const url = P.readAddress(text);
   if (!url) return problem("Colle l'adresse entière, elle finit par workers.dev.", '#push [name=url]');
   toast('Liaison en cours…');
   let why = '';
-  try { await P.link(url); } catch (e) { why = pushSays(e); }
+  try { await P.link(url); await P.sync(planned()); } catch (e) { why = pushSays(e); }
   app.render();
   if (!$('#push')) return;
   openPush(why, url);
   if (!why) toast('Kairo est relié : une notification arrive');
 }
 async function pushTrial() {
-  try { await P.trial(); } catch (e) { return openPush(pushSays(e)); }
-  if ($('#push-state')) $('#push-state').textContent = "C'est parti. Ferme Kairo et verrouille ton téléphone : la notification arrive dans 2 minutes environ, jusqu'à 20 la toute première fois.";
+  try { await P.trial(planned()); } catch (e) { return openPush(pushSays(e)); }
+  if ($('#push-state')) $('#push-state').textContent = "C'est parti. Ferme Kairo et verrouille ton téléphone : la notification arrive dans 2 minutes environ.";
 }
 async function pushCheck() {
   let says;
   try {
     const { reveil, dernier } = await P.state();
     says = !reveil ? "Le réveil de Cloudflare n'a pas encore tourné. Il peut mettre 15 minutes à démarrer. Ensuite, vérifie le déclencheur Cron."
-      : !dernier ? 'Le réveil fonctionne. Aucun essai envoyé pour le moment.'
+      : !dernier ? 'Le réveil fonctionne. Aucune notification envoyée pour le moment.'
       : [200, 201].includes(dernier.envoi) ? `Dernier envoi accepté ${L.dayLabel(L.dayKey(new Date(dernier.quand)), app.today).toLowerCase()} à ${L.nowTime(new Date(dernier.quand))}.`
       : `Dernier envoi refusé (code ${dernier.envoi}). Retire la liaison, puis recommence.`;
   } catch (e) { says = pushSays(e); }

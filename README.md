@@ -58,7 +58,7 @@ Tout est enregistré sur ton appareil. Kairo n'a ni serveur ni statistiques de v
 | Carte | La zone affichée | IGN et OpenFreeMap |
 | Agenda Proton | Rien depuis le téléphone, qui télécharge une copie chiffrée (AES-256) | GitHub |
 | Lecture de l'agenda à la demande | Ta clé GitHub | GitHub |
-| Notifications (à l'essai) | Les heures, et des textes chiffrés que seul ton téléphone peut lire | Ton programme Cloudflare, puis Apple |
+| Notifications | Les heures, et des textes chiffrés que seul ton téléphone peut lire | Ton programme Cloudflare, puis Apple |
 
 ## Brancher le reste
 
@@ -101,11 +101,11 @@ La gare du widget est fixée dans le code. Les trajets, eux, marchent dans toute
 </details>
 
 <details>
-<summary><b>Les notifications (à l'essai)</b></summary>
+<summary><b>Les notifications</b></summary>
 
 <br>
 
-Une application web fermée ne peut pas se réveiller seule. Un petit programme gratuit chez Cloudflare s'en charge. Pour l'instant, il n'envoie que des notifications d'essai.
+Une application web fermée ne peut pas se réveiller seule. Un petit programme gratuit chez Cloudflare s'en charge, pour les routines et les tâches qui ont une heure.
 
 1. Crée un compte sur [dash.cloudflare.com](https://dash.cloudflare.com).
 2. **Workers & Pages → Create application → Start with Hello World!** Nomme-le `kairo`, puis **Deploy**.

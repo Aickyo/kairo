@@ -1,4 +1,5 @@
 // Démarrage : rendu, navigation, gestes et rappels.
+import { syncSoon as pushSoon, flush as pushNow, linked as pushLinked } from './push.js';
 import * as L from './logic.js';
 import * as agenda from './agenda.js';
 import { app, $, commit, save, toast, snapshot, undoTo, ICON } from './store.js';
@@ -108,7 +109,10 @@ function refresh() {
   app.render();
 }
 
+// Les rappels à envoyer quand Kairo est fermé.
+const remind = () => pushSoon(() => L.reminders(app.state, app.today, Date.now()));
 app.onSave = function updateBadge() {
+  remind();
   if (!('setAppBadge' in navigator)) return;
   const { done, total } = L.progress(app.state, app.today, app.today);
   navigator.setAppBadge(total - done).catch(() => {});
@@ -376,11 +380,14 @@ function tick() {
   syncAgenda();
   syncWeather();
   syncTrains();
+  remind();
   if (!due.length) return;
   const text = due.map(o => o.title).join(', ');
   toast(`${due[0].time} · ${text}`);
-  if ('Notification' in window && Notification.permission === 'granted') {
-    navigator.serviceWorker?.ready.then(r => r.showNotification(text, { body: due[0].time, icon: 'icons/icon-192.png', tag: `kairo-${time}` })).catch(() => {});
+  // Relié à Cloudflare, le rappel d'une routine ou d'une tâche arrive déjà par là.
+  const alone = due.filter(o => !pushLinked() || !o.kind || app.state.hide[`push:${o.kind}s`]);
+  if (alone.length && 'Notification' in window && Notification.permission === 'granted') {
+    navigator.serviceWorker?.ready.then(r => r.showNotification(alone.map(o => o.title).join(', '), { body: alone[0].time, icon: 'icons/icon-192.png', tag: `kairo-${time}` })).catch(() => {});
   }
 }
 // Les horaires ne se lisent que si l'accueil est à l'écran.
@@ -389,7 +396,7 @@ async function syncTrains(force) {
   if (!seen() || app.state.hide['home:rer']) return;
   if (await refreshTrains(force === true) && seen() && !busy() && !document.activeElement?.matches('#view input')) refresh();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { keepEdit(); return keepScreen(); } tick(); if (app.tab === 'health' && waiting() && !document.querySelector('dialog[open]')) { choose('steps'); app.render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keepEdit(); pushNow(true); return keepScreen(); } tick(); if (app.tab === 'health' && waiting() && !document.querySelector('dialog[open]')) { choose('steps'); app.render(); } });
 setInterval(tick, 15000);
 $('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) onPageScroll(e.target); }, true);
 

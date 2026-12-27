@@ -255,6 +255,23 @@ export function occurrences(state, day, today) {
   return list.sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
 }
 
+// Les rappels des deux semaines à venir : ce qui a une heure et reste à faire. Tout ce qui tombe à la même minute tient en un rappel.
+export function reminders(state, today, now, days = 14, max = 250) {
+  const at = new Map();
+  for (let i = 0; i < days; i++) {
+    const day = addDays(today, i), [y, m, d] = day.split('-').map(Number);
+    for (const o of occurrences(state, day, today)) {
+      if (!o.time || o.done || o.skipped || state.hide[`push:${o.kind}s`]) continue;
+      const minutes = toMinutes(o.time), when = new Date(y, m - 1, d, Math.floor(minutes / 60), minutes % 60).getTime();
+      if (when > now) at.set(when, [...(at.get(when) ?? []), o]);
+    }
+  }
+  return [...at].sort(([a], [b]) => a - b).slice(0, max).map(([when, list]) => {
+    const names = list.map(o => o.title.slice(0, 120)), note = list.length === 1 && list[0].note ? ` · ${list[0].note.replace(/\s+/g, ' ').trim().slice(0, 90)}` : '';
+    return { id: `r${when}`, at: when, until: when + 15 * 60000, time: list[0].time, title: names.length < 3 ? names.join(', ') : `${names.length} choses à faire`, body: names.length < 3 ? `${list[0].time}${note}` : names.join(', ').slice(0, 300) };
+  });
+}
+
 /* Une tâche qui revient : « 2 week », comptées depuis le jour où elle est faite. */
 const UNITS = { day: 'jour', week: 'semaine', month: 'mois', year: 'an' };
 export const isEvery = s => typeof s === 'string' && /^[1-9]\d{0,2} (day|week|month|year)$/.test(s);

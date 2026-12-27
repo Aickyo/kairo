@@ -1,5 +1,6 @@
 // Ce qui change à chaque version, du plus récent au plus ancien. La première est celle de VERSION (store.js).
 export const NEWS = [
+  ['6.39', ["Kairo te prévient à l'heure de tes routines et de tes tâches, même quand il est fermé.", 'Ce que tu as déjà coché ne sonne pas.']],
   ['6.38', ['Notifications quand Kairo est fermé : un premier essai, à activer dans les réglages.']],
   ['6.37', ["Compte à rebours : choisis un événement, l'accueil affiche les jours qui restent.", "Les anniversaires de ton agenda s'affichent sur l'accueil une semaine avant."]],
   ['6.36', ["Le haut des écrans remonte encore un peu."]],

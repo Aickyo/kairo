@@ -1,7 +1,7 @@
 // Les notifications quand Kairo est fermé : un petit programme chez Cloudflare (cloudflare/kairo.js) les envoie à l'heure.
 // Les textes sont chiffrés ici, avec les clés de cet appareil : Cloudflare ne voit que les heures.
 const STORE = 'kairo:notif';
-let data = {}; // { url, jeton }
+let data = {}; // { url, jeton, sent, to, trial } : la liste déjà donnée au programme, l'inscription utilisée, l'heure de l'essai
 try { data = JSON.parse(localStorage.getItem(STORE)) ?? {}; } catch { /* rien d'enregistré */ }
 const keep = values => { data = values; if (values.url) localStorage.setItem(STORE, JSON.stringify(values)); else localStorage.removeItem(STORE); };
 
@@ -34,9 +34,10 @@ export async function seal(text, p256dh, auth, own = null, salt = crypto.getRand
 }
 
 const fail = why => Object.assign(new Error(why), { why });
-async function call(url, method, path, jeton, body) {
+async function call(url, method, path, jeton, body, keepalive = false) {
+  const text = body && JSON.stringify(body);
   let response;
-  try { response = await fetch(url + path, { method, cache: 'no-store', headers: { ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body && JSON.stringify(body), signal: AbortSignal.timeout?.(20000) }); } catch { throw fail('net'); }
+  try { response = await fetch(url + path, { method, cache: 'no-store', headers: { ...(jeton ? { Authorization: `Bearer ${jeton}` } : {}), ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: text, keepalive: keepalive && text.length < 60000, signal: AbortSignal.timeout?.(20000) }); } catch { throw fail('net'); }
   const said = await response.json().catch(() => null);
   if (!said) throw fail('other');
   if (!response.ok) throw fail(said.erreur ?? 'other');
@@ -70,12 +71,49 @@ export async function link(url) {
   keep({ url, jeton });
   if (envoi !== 201 && envoi !== 200) throw fail('send');
 }
-// L'essai qui compte : dans deux minutes, l'application fermée. Il reste valable 25 minutes, le temps que Cloudflare se mette en route.
-export async function trial(now = Date.now()) {
+// Donne au programme la liste des rappels, seulement si elle a changé depuis le dernier envoi réussi.
+// L'essai qui compte part aussi d'ici : deux minutes plus tard, l'application fermée.
+let running = null, again = null, timer = 0, trouble = '';
+export const problem = () => trouble;
+const line = r => `${r.at}|${r.title}|${r.body}`;
+async function send(list, now, keepalive) {
   if (!possible()) throw fail('install');
   if (Notification.permission !== 'granted') throw fail('refused');
-  const { cle } = await call(data.url, 'GET', '/'), sub = await subscription(cle), at = now + 2 * 60000;
-  await call(data.url, 'PUT', '/plan', data.jeton, await plan(sub, [{ id: 'essai-ferme', at, until: at + 25 * 60000, title: 'Essai réussi', body: "Kairo peut te prévenir même quand il est fermé." }]));
+  const { url, jeton, trial: test } = data, all = test > now - 25 * 60000 ? [...list, { id: 'essai-ferme', at: test, until: test + 25 * 60000, title: 'Essai réussi', body: 'Kairo peut te prévenir même quand il est fermé.' }] : list;
+  const old = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  const lines = all.map(line), kept = (data.sent ?? []).filter(l => Number(l.split('|')[0]) > now);
+  if (old && old.endpoint === data.to && data.sent && kept.join('\n') === lines.filter(l => Number(l.split('|')[0]) > now).join('\n')) return;
+  const sub = old ? old.toJSON() : await subscription((await call(url, 'GET', '/')).cle);
+  await call(url, 'PUT', '/plan', jeton, await plan(sub, all), keepalive);
+  if (data.url === url) keep({ ...data, sent: lines, to: sub.endpoint });
+}
+export async function sync(list, now = Date.now(), keepalive = false) {
+  if (!data.url) return;
+  if (running) { again = list; return running; }
+  running = send(list, now, keepalive).then(() => { trouble = ''; }, e => { trouble = e.why ?? 'other'; });
+  await running;
+  running = null;
+  if (again) { const next = again; again = null; await sync(next); }
+}
+// Plusieurs cases cochées à la suite : un seul envoi. Si l'application se ferme entre-temps, il part tout de suite.
+let waiting = null;
+export function syncSoon(make) {
+  if (!data.url) return;
+  waiting = make;
+  clearTimeout(timer);
+  timer = setTimeout(flush, 800);
+}
+export function flush(closing = false) {
+  if (!waiting) return;
+  clearTimeout(timer);
+  const make = waiting;
+  waiting = null;
+  sync(make(), Date.now(), closing === true);
+}
+export async function trial(list, now = Date.now()) {
+  keep({ ...data, trial: now + 2 * 60000 });
+  await sync(list, now);
+  if (trouble) throw fail(trouble);
 }
 export const state = () => call(data.url, 'GET', '/etat', data.jeton);
 export async function unlink() {

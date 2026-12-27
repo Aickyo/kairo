@@ -9,7 +9,7 @@ import { SPOTS, spotAt } from './trip.js';
 
 const group = (title, html, hint = '') => `<section class="set"><h2>${title}</h2><div class="set-box">${html}</div>${hint ? `<p class="hint">${hint}</p>` : ''}</section>`;
 const link = (act, label, value = '') => `<button type="button" class="set-row" data-act="${act}"><span>${label}</span><em>${value}</em>${ICON.next}</button>`;
-const show = (key, label) => toggle(label, !app.state.hide[key], `data-act="hide" data-key="${esc(key)}"`);
+export const show = (key, label) => toggle(label, !app.state.hide[key], `data-act="hide" data-key="${esc(key)}"`);
 export const stepper = (key, label, value, by) => `<div class="set-row"><span>${label}</span><button type="button" class="round" data-act="step" data-key="${key}" data-by="-${by}" aria-label="Diminuer">${ICON.minus}</button>
   <b class="step-value">${value}</b><button type="button" class="round" data-act="step" data-key="${key}" data-by="${by}" aria-label="Augmenter">${ICON.plus}</button></div>`;
 
@@ -54,8 +54,8 @@ export function viewSettings() {
     none: "Sur iPhone, ajoute d'abord Kairo à l'écran d'accueil pour les notifications." }[notif] ?? '';
   const pages = {
     general: ['Général', () => group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)
-      + group('Rappels', link('push', 'Notifications', pushLinked() ? 'Reliées' : 'À activer') + link('ics', 'Ajouter mes rappels au Calendrier') + (notif === 'default' ? link('notify', 'Activer la pastille et les notifications') : ''),
-      `Le téléphone sonne ainsi même quand Kairo est fermé. Refais-le quand tu changes un horaire, en supprimant l'ancien événement. ${notifHint}`)
+      + group('Rappels', link('push', 'Notifications', pushLinked() ? 'Reliées' : 'À activer') + (pushLinked() ? '' : link('ics', 'Ajouter mes rappels au Calendrier')) + (notif === 'default' ? link('notify', 'Activer la pastille et les notifications') : ''),
+      pushLinked() ? 'Kairo te prévient à l\'heure de tes routines et de tes tâches, même fermé.' : `Avec le Calendrier, le téléphone sonne même quand Kairo est fermé. Refais-le quand tu changes un horaire, en supprimant l'ancien événement. ${notifHint}`)
       + group('Données', link('backup', 'Enregistrer une copie', state.backup.last ? L.toDate(state.backup.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Jamais') + link('restore', 'Restaurer une copie') + show('home:backup', 'Me le rappeler chaque mois') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tout reste sur cet appareil. Sur iPhone, choisis « Enregistrer dans Fichiers », puis iCloud Drive.')
       + `<section class="set"><h2>À propos</h2><div class="set-box">${link('news', 'Version', VERSION)}</div><p class="hint" id="version-note">${versionNote()}</p></section>`],
     home: ['Accueil', () => group('Ce qui s\'affiche', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:rer', 'RER B à Villeparisis') + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))
