@@ -1,5 +1,6 @@
 // Ce qui change à chaque version, du plus récent au plus ancien. La première est celle de VERSION (store.js).
 export const NEWS = [
+  ['7.2', ["Avant d'enregistrer une copie, Kairo te montre ce qui a été ajouté, modifié ou supprimé depuis la dernière."]],
   ['7.1', ['Le numéro de version affiché est celui que tu donnes sur GitHub.']],
   ['7.0', ['La pastille compte les notifications reçues. Efface-les une par une, ou toutes, avec la cloche de l\'accueil.', 'Un onglet « Notifs » dans les réglages. Tu peux aussi y supprimer un rappel à venir.']],
   ['6.41', ['Touche une notification : Kairo ouvre la bonne chose, avec « Fait » et « Dans 1 heure ».', "Le bilan du soir te prévient de ce qu'il reste et du premier rendez-vous de demain."]],

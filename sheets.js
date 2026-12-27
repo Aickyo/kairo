@@ -13,6 +13,7 @@ import { quoteLine, quoteView, paintQuote, QUOTE_ACTIONS } from './quote.js';
 import { findView } from './find.js';
 import { countView } from './count.js';
 import * as P from './push.js';
+import { changesView, remember } from './changes.js';
 import { NEWS } from './news.js';
 import { homeOptions, everyOptions } from './tasks.js';
 import { scroller, calm, EASE } from './motion.js';
@@ -830,11 +831,21 @@ async function deliver(name, type, text) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   return true;
 }
+// Avant la copie, ce qui a changé depuis la dernière.
+function openBackup() {
+  openSheet(`<div class="sheet-body" id="backup">${sheetHead('Enregistrer une copie')}${changesView()}
+    <button type="button" class="pill full" data-act="backup-save">Enregistrer la copie<i>${ICON.check}</i></button></div>`);
+}
+async function compareWith(file) {
+  try { remember(L.normalize(JSON.parse(await file.text()))); openBackup(); } catch { toast("Ce fichier n'est pas une copie de Kairo."); }
+}
 // La copie porte sa propre date ; l'app ne la retient que si elle a bien été enregistrée.
 async function backup() {
   const done = { last: app.today, later: '' };
   if (!await deliver(`kairo-${app.today}.json`, 'application/json', JSON.stringify({ ...app.state, backup: done }, null, 1))) return;
   app.state.backup = done;
+  remember(app.state);
+  if ($('#backup')) sheet.close();
   commit();
   toast('Copie faite. Prochain rappel dans un mois.');
 }
@@ -847,6 +858,7 @@ async function restore(file) {
   try {
     const next = L.normalize(JSON.parse(await file.text())), before = snapshot();
     app.state = { ...next, ready: true };
+    remember(app.state);
     sheet.close();
     commit();
     toast('Copie restaurée', undoTo(before));
@@ -957,7 +969,7 @@ export const SHEET_ACTIONS = {
   ics: () => exportICS(),
   'ics-one': () => exportICS(draft.id),
   notify: async () => { await Notification.requestPermission(); app.onSave(); app.render(); },
-  backup,
+  backup: openBackup, 'backup-save': backup, 'backup-compare': () => $('#compare').click(),
   'backup-later': () => { app.state.backup.later = app.today; commit(); toast('On en reparle dans une semaine'); },
   restore: () => $('#restore').click(),
 };
@@ -975,6 +987,7 @@ sheet.addEventListener('input', e => {
 document.addEventListener('change', async e => {
   const file = e.target.files?.[0];
   if (e.target.id === 'restore' && file) return restore(file);
+  if (e.target.id === 'compare' && file) return compareWith(file);
   if (e.target.id === 'agenda-file' && file) {
     const files = [...e.target.files], failed = [];
     for (const f of files) {

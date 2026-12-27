@@ -1084,3 +1084,25 @@ code { font-size: .92em; background: #232328; padding: 1px 6px; border-radius: 6
 .push-warn { margin: 0 4px 18px; }
 .bell { position: relative; flex: none; }
 .bell b { position: absolute; top: -3px; right: -3px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 99px; background: #ff453a; color: #fff; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; }
+
+/* Avant une copie : ce qui a changé */
+.sums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.sums > div { display: grid; gap: 2px; padding: 12px 8px; border-radius: 18px; background: rgba(255, 255, 255, .06); text-align: center; }
+.sums strong { font-size: 26px; font-weight: 640; letter-spacing: -.03em; }
+.sums small { color: var(--soft); font-size: 13px; }
+.sums .add strong, .diff .add i { color: #5fd38a; }
+.sums .edit strong, .diff .edit i { color: #8fb4ff; }
+.sums .drop strong, .diff .drop i { color: #ff8f85; }
+.diff { border-radius: 22px; background: #1a1a1d; padding: 2px 16px; }
+.diff details { margin: 0; }
+.diff details + details { border-top: 1px solid #26262b; }
+.diff summary { min-height: 52px; line-height: 52px; color: var(--ink, #fff); }
+.diff ul { display: grid; gap: 12px; margin: 0; padding: 2px 0 16px; list-style: none; }
+.diff li { display: flex; gap: 12px; align-items: flex-start; }
+.diff li i { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: rgba(255, 255, 255, .08); }
+.diff li i svg { width: 14px; height: 14px; }
+.diff .edit i::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+.diff li span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.diff li b { font-weight: 540; overflow-wrap: anywhere; }
+.diff li small { color: var(--soft); font-size: 14px; overflow-wrap: anywhere; }
+.diff .drop b { text-decoration: line-through; opacity: .7; }
