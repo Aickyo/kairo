@@ -1,5 +1,5 @@
 // L'onglet Réglages : tout ce qui se règle, au même endroit.
-import { linked as pushLinked } from './push.js';
+import { linked as pushLinked, problem as pushProblem, inbox } from './push.js';
 import * as L from './logic.js';
 import { app, $, esc, ICON, LISTS, VERSION } from './store.js';
 import * as agenda from './agenda.js';
@@ -37,6 +37,20 @@ export function agendaStatus() {
 let online = '', checked = 0; // la dernière version publiée sur GitHub
 const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number)); return (x[0] - y[0] || x[1] - y[1]) > 0; };
 const versionNote = () => (!online ? '' : newer(online, VERSION) ? `La version ${online} est sur GitHub. Elle s'installera toute seule : ferme et rouvre Kairo dans quelques minutes.` : 'À jour : c\'est la dernière version sur GitHub.');
+// Les rappels à venir, tels qu'ils partiront.
+export const upcoming = () => L.reminders(app.state, app.today, Date.now(), agenda.eventsOn);
+const badge = () => show('badge', "Pastille sur l'icône");
+function notifications(notif, hint) {
+  const { state } = app;
+  if (!pushLinked()) return group('Quand Kairo est fermé', link('push', 'Activer les notifications'), 'Routines, tâches, rendez-vous, anniversaires : ton téléphone te prévient à l\'heure.')
+    + group('Autres moyens', link('ics', 'Ajouter mes rappels au Calendrier') + (notif === 'default' ? link('notify', 'Activer la pastille') : '') + badge(), `La pastille compte ce qu'il te reste à faire aujourd'hui. ${hint}`);
+  const [next] = upcoming(), when = next && `${next.at < Date.now() + 86400000 && L.dayKey(new Date(next.at)) === app.today ? '' : `${L.dayLabel(L.dayKey(new Date(next.at)), app.today)}, `}${next.time}`;
+  return (pushProblem() ? '<p class="hint warn push-warn" role="alert">Les derniers rappels ne sont pas partis. Touche « Liaison » pour savoir pourquoi.</p>' : '')
+    + group('Mes notifications', link('push-in', 'Reçues', inbox().length || 'Aucune') + link('push-next', 'À venir', when || 'Aucune'))
+    + group('Me prévenir pour', show('push:routines', 'Routines') + show('push:tasks', 'Tâches avec une heure') + show('push:events', 'Rendez-vous') + (state.hide['push:events'] ? '' : stepper('pushBefore', 'Délai', state.pushBefore ? `${state.pushBefore} min avant` : "À l'heure", 5)) + show('push:birthdays', 'Anniversaires, à 9 h') + (state.hide.evening ? '' : show('push:evening', `Bilan du soir, à ${state.eveningAt} h`)))
+    + group('Icône de Kairo', badge(), 'Elle compte les notifications reçues, et baisse quand tu les effaces ou les coches.')
+    + group('Cloudflare', link('push', 'Liaison', 'Reliée'), 'Ouvre Kairo après un changement dans Proton, et au moins une fois toutes les deux semaines.');
+}
 async function checkVersion() {
   if (!agenda.repo() || Date.now() - checked < 5 * 60000) return;
   checked = Date.now();
@@ -54,8 +68,6 @@ export function viewSettings() {
     none: "Sur iPhone, ajoute d'abord Kairo à l'écran d'accueil pour les notifications." }[notif] ?? '';
   const pages = {
     general: ['Général', () => group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)
-      + group('Rappels', link('push', 'Notifications', pushLinked() ? 'Reliées' : 'À activer') + (pushLinked() ? '' : link('ics', 'Ajouter mes rappels au Calendrier')) + (notif === 'default' ? link('notify', 'Activer la pastille et les notifications') : ''),
-      pushLinked() ? 'Kairo te prévient à l\'heure de tes routines et de tes tâches, même fermé.' : `Avec le Calendrier, le téléphone sonne même quand Kairo est fermé. Refais-le quand tu changes un horaire, en supprimant l'ancien événement. ${notifHint}`)
       + group('Données', link('backup', 'Enregistrer une copie', state.backup.last ? L.toDate(state.backup.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Jamais') + link('restore', 'Restaurer une copie') + show('home:backup', 'Me le rappeler chaque mois') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tout reste sur cet appareil. Sur iPhone, choisis « Enregistrer dans Fichiers », puis iCloud Drive.')
       + `<section class="set"><h2>À propos</h2><div class="set-box">${link('news', 'Version', VERSION)}</div><p class="hint" id="version-note">${versionNote()}</p></section>`],
     home: ['Accueil', () => group('Ce qui s\'affiche', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:rer', 'RER B à Villeparisis') + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))
@@ -64,6 +76,7 @@ export function viewSettings() {
       + group('Fenêtre du soir', show('evening', "L'ouvrir chaque soir") + stepper('eveningAt', 'À partir de', `${state.eveningAt} h`, 1) + show('evening:sp500', 'Cours du S&P 500') + link('review-day', 'La voir maintenant'), 'Le bilan de ta journée, le S&P 500, puis la météo, les rendez-vous et les tâches de demain.')
       + group('Météo', link('city', 'Ville', esc(state.place?.name ?? 'À choisir')), 'Prévisions Open-Meteo. Seule la position arrondie de ta ville leur est envoyée.')
       + group('RER et trajets', link('train-key', 'Clé des horaires', hasKey() ? 'Ajoutée' : 'À ajouter') + Object.entries(SPOTS).map(([id, [label]]) => `<button type="button" class="set-row" data-act="trip-spot" data-key="${id}"><span>${label}</span><em>${esc(spotAt(id) || 'À ajouter')}</em>${ICON.next}</button>`).join(''), "Horaires en direct d'Île-de-France Mobilités. La maison et le travail servent à tes trajets.")],
+    push: ['Notifs', () => notifications(notif, notifHint)],
     agenda: ['Agenda', () => group('Agendas Proton', calendars.map(c => `<button type="button" class="set-row" data-act="agenda"><u class="cal-dot" style="background:${c.color}"></u><span>${esc(c.name)}</span><em>${c.hidden ? 'Masqué' : ''}</em>${ICON.next}</button>`).join('') + link('agenda', calendars.length ? 'Noms, couleurs et synchronisation' : 'Ajouter un agenda') + (agenda.agendaKey() ? link('agenda-pass', "Actualiser à l'ouverture", !agenda.hasPass() ? 'À activer' : ['key', 'right'].includes(agenda.status.refused) ? 'Clé à revoir' : 'Actif') : ''), agendaStatus())],
     tasks: ['Tâches', () => group('Affichage', link('display', "Choisir ce qui s'affiche"))
       + group('Routines', link('routines', 'Mes routines', state.routines.filter(r => !r.end).length || ''), 'Ajouter, modifier, voir tes séries et le bilan de la semaine.')],

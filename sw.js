@@ -1,7 +1,7 @@
 // Kairo s'ouvre depuis la copie gardée sur l'appareil, sans attendre le réseau.
 // Le nom de cette copie est l'empreinte des fichiers : c'est lui qui fait arriver les mises à jour.
 // Après tout changement dans site/ : node tests/empreinte.mjs
-const CACHE = 'kairo-b10b77f56d';
+const CACHE = 'kairo-e4571a77d4';
 // Le personnage en 3D est lourd : téléchargé à la première ouverture de l'onglet Santé, puis gardé. Changer ce nom quand 3d/ change.
 const HEAVY = 'kairo-3d-2';
 const FILES = ['./', 'style.css', 'app.js', 'store.js', 'home.js', 'tasks.js', 'gestures.js', 'plus.js', 'find.js', 'count.js', 'push.js', 'quote.js', 'news.js', 'motion.js', 'morph.js', 'views.js', 'parts.js', 'settings.js', 'weather.js', 'train.js', 'trip.js', 'map.js', 'plan.js', 'shop.js', 'rayons.js', 'health.js', 'avatar.js', 'sheets.js', 'logic.js', 'ics.js', 'agenda.js', 'hero.js', 'feast.js', 'manifest.webmanifest',
@@ -40,14 +40,38 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.open(CACHE).then(async c => (await c.match(key)) ?? fetch(key, { cache: 'no-cache' })));
 });
 
+// Les notifications reçues sont gardées ici jusqu'à ce qu'elles soient faites ou effacées : la pastille de l'icône les compte.
+const BOX = 'kairo.tap', slot = tag => `n/${encodeURIComponent(tag)}`;
+async function count() {
+  const box = await caches.open(BOX), all = await Promise.all((await box.keys()).filter(r => r.url.includes('/n/')).map(async r => (await box.match(r)).json()));
+  const n = await box.match('mute') ? 0 : all.filter(x => x.fin > Date.now()).length;
+  await self.navigator.setAppBadge?.(n);
+}
+async function receive(said) {
+  const tag = said.tag || 'kairo', now = Date.now(), fin = said.go?.r ? now + 12 * 3600000 : said.fin || now + 3600000;
+  await (await caches.open(BOX)).put(slot(tag), new Response(JSON.stringify({ tag, title: said.title || 'Kairo', body: said.body || '', go: said.go ?? null, at: now, fin })));
+  await count();
+  for (const c of await self.clients.matchAll({ type: 'window' })) c.postMessage('in');
+}
+
 // Une notification envoyée par le programme Cloudflare. L'iPhone exige d'en montrer une à chaque fois.
 self.addEventListener('push', e => {
   let said = {};
   try { said = e.data.json(); } catch { /* message vide ou illisible */ }
-  e.waitUntil(self.registration.showNotification(said.title || 'Kairo', { body: said.body || '', icon: 'icons/icon-192.png', tag: said.tag || 'kairo' }));
+  e.waitUntil(Promise.all([receive(said).catch(() => {}), self.registration.showNotification(said.title || 'Kairo', { body: said.body || '', icon: 'icons/icon-192.png', tag: said.tag || 'kairo', data: said.go ?? null })]));
 });
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(list => (list[0] ? list[0].focus() : self.clients.openWindow('./'))));
+  // Ce qui a été touché est laissé dans un petit casier : Kairo le lit en s'ouvrant, ou tout de suite s'il est déjà ouvert.
+  const leave = async () => {
+    const { data, tag } = e.notification;
+    await caches.open(BOX).then(c => c.delete(slot(tag))).then(count).catch(() => {});
+    if (data) await caches.open(BOX).then(c => c.put('tap', new Response(JSON.stringify({ at: Date.now(), go: data })))).catch(() => {});
+    const [open] = await self.clients.matchAll({ type: 'window' });
+    if (!open) return self.clients.openWindow('./');
+    open.postMessage('tap');
+    return open.focus();
+  };
+  e.waitUntil(leave());
 });

@@ -1,5 +1,5 @@
 // Démarrage : rendu, navigation, gestes et rappels.
-import { syncSoon as pushSoon, flush as pushNow, linked as pushLinked } from './push.js';
+import { syncSoon as pushSoon, flush as pushNow, linked as pushLinked, takeTap, inbox, sweep } from './push.js';
 import * as L from './logic.js';
 import * as agenda from './agenda.js';
 import { app, $, commit, save, toast, snapshot, undoTo, ICON } from './store.js';
@@ -9,7 +9,7 @@ import { viewToday, feastNow, onPageScroll, goToPage, restorePage, showDoses } f
 import { viewSettings } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, holdBoard, setWay, way } from './train.js';
-import { SHEET_ACTIONS, openMorning, openEvening, addHere, editItem, openWelcome, openFind, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
+import { SHEET_ACTIONS, openMorning, openEvening, openTap, addHere, editItem, openWelcome, openFind, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
 import { viewHealth, placeAvatar, retryAvatar, warmAvatar, choose, current, unpick, light, waiting } from './health.js';
 import { createHero } from './hero.js';
 import { THEMES, createFlurry } from './feast.js';
@@ -110,12 +110,20 @@ function refresh() {
 }
 
 // Les rappels à envoyer quand Kairo est fermé.
-const remind = () => pushSoon(() => L.reminders(app.state, app.today, Date.now()));
-app.onSave = function updateBadge() {
+// Tant que l'agenda n'est pas lu, on n'envoie rien : la liste partirait sans les rendez-vous.
+let agendaRead = false;
+const remind = () => { if (agendaRead) pushSoon(() => L.reminders(app.state, app.today, Date.now(), agenda.eventsOn)); };
+// La pastille de l'icône : les notifications reçues et pas encore traitées. Sans Cloudflare, ce qu'il reste à faire aujourd'hui.
+app.onSave = async function updateBadge() {
   remind();
+  const { state, today } = app, off = !!state.hide.badge, before = inbox().length;
+  if (pushLinked()) {
+    await sweep(n => L.stillOpen(app.state, app.today, Date.now(), n), off);
+    if (inbox().length !== before && !busy() && !editing()) refresh();
+  }
   if (!('setAppBadge' in navigator)) return;
-  const { done, total } = L.progress(app.state, app.today, app.today);
-  navigator.setAppBadge(total - done).catch(() => {});
+  const { done, total } = L.progress(state, today, today);
+  navigator.setAppBadge(off ? 0 : pushLinked() ? inbox().length : total - done).catch(() => {});
 };
 
 // Changer d'écran : une liste arrive de la droite, un retour vient de la gauche, un onglet se compose élément par élément.
@@ -313,6 +321,7 @@ async function syncAgenda() {
   if (!agenda.agendaKey() || Date.now() - lastSync < 5 * 60000) return;
   lastSync = Date.now();
   await agenda.sync(app.today);
+  remind();
   if (!busy() && !editing()) refresh();
   if (agenda.isStale()) app.readAgenda(false);
 }
@@ -337,6 +346,7 @@ app.readAgenda = async function readAgenda(asked) {
     return why;
   }
   agenda.follow(app.today).then(async done => {
+    remind();
     if (done === true) { fill(); await new Promise(r => setTimeout(r, 500)); } // la barre finit sa course
     draw();
     refreshSheet();
@@ -357,6 +367,13 @@ function tonight() {
   openEvening();
   save();
 }
+
+// Une notification vient d'être touchée : on ouvre ce qu'elle rappelait.
+async function tapped() {
+  const go = await takeTap();
+  if (go && !editing()) openTap(go);
+}
+navigator.serviceWorker?.addEventListener('message', e => { if (e.data === 'tap') tapped(); if (e.data === 'in') app.onSave(); });
 
 function tick() {
   light();
@@ -380,12 +397,12 @@ function tick() {
   syncAgenda();
   syncWeather();
   syncTrains();
-  remind();
+  app.onSave();
   if (!due.length) return;
   const text = due.map(o => o.title).join(', ');
   toast(`${due[0].time} · ${text}`);
-  // Relié à Cloudflare, le rappel d'une routine ou d'une tâche arrive déjà par là.
-  const alone = due.filter(o => !pushLinked() || !o.kind || app.state.hide[`push:${o.kind}s`]);
+  // Relié à Cloudflare, le rappel d'une routine, d'une tâche ou d'un rendez-vous arrive déjà par là.
+  const alone = due.filter(o => !pushLinked() || app.state.hide[`push:${o.kind ?? 'event'}s`]);
   if (alone.length && 'Notification' in window && Notification.permission === 'granted') {
     navigator.serviceWorker?.ready.then(r => r.showNotification(alone.map(o => o.title).join(', '), { body: alone[0].time, icon: 'icons/icon-192.png', tag: `kairo-${time}` })).catch(() => {});
   }
@@ -396,7 +413,7 @@ async function syncTrains(force) {
   if (!seen() || app.state.hide['home:rer']) return;
   if (await refreshTrains(force === true) && seen() && !busy() && !document.activeElement?.matches('#view input')) refresh();
 }
-document.addEventListener('visibilitychange', () => { if (document.hidden) { keepEdit(); pushNow(true); return keepScreen(); } tick(); if (app.tab === 'health' && waiting() && !document.querySelector('dialog[open]')) { choose('steps'); app.render(); } });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { keepEdit(); remind(); pushNow(true); return keepScreen(); } tapped(); tick(); app.onSave(); if (app.tab === 'health' && waiting() && !document.querySelector('dialog[open]')) { choose('steps'); app.render(); } });
 setInterval(tick, 15000);
 $('#view').addEventListener('scroll', e => { if (e.target.matches?.('.pages')) onPageScroll(e.target); }, true);
 
@@ -410,7 +427,7 @@ if (still && app.tab === 'today') { holdBoard(); app.render(); } else { still = 
 app.onSave();
 setTimeout(() => { keepScreen(); warmAvatar(); }, 2500);
 if (!app.state.ready) openWelcome();
-loaded.then(() => { if (!editing() && !$('#sheet').open && VIEWS[app.tab]() !== html) { shown = ''; still = true; app.render(); } setTimeout(tonight, 700); return syncAgenda(); });
+loaded.then(() => { agendaRead = true; remind(); tapped(); if (!editing() && !$('#sheet').open && VIEWS[app.tab]() !== html) { shown = ''; still = true; app.render(); } setTimeout(tonight, 700); return syncAgenda(); });
 syncWeather();
 syncTrains();
 if ('serviceWorker' in navigator) renew(navigator.serviceWorker);

@@ -105,14 +105,14 @@ La gare du widget est fixée dans le code. Les trajets, eux, marchent dans toute
 
 <br>
 
-Une application web fermée ne peut pas se réveiller seule. Un petit programme gratuit chez Cloudflare s'en charge, pour les routines et les tâches qui ont une heure.
+Une application web fermée ne peut pas se réveiller seule. Un petit programme gratuit chez Cloudflare s'en charge, pour les routines et les tâches qui ont une heure, les rendez-vous, les anniversaires et le bilan du soir.
 
 1. Crée un compte sur [dash.cloudflare.com](https://dash.cloudflare.com).
 2. **Workers & Pages → Create application → Start with Hello World!** Nomme-le `kairo`, puis **Deploy**.
 3. **Edit code** : remplace tout par le contenu de [`cloudflare/kairo.js`](cloudflare/kairo.js), puis **Deploy**.
 4. Page **Workers KV** : crée un espace nommé `kairo`. Dans le programme, onglet **Bindings → Add binding → KV namespace**, avec `KAIRO` comme nom de variable.
 5. Dans le programme, **Settings → Triggers → Cron Triggers** : ajoute `* * * * *`.
-6. Dans Kairo, sur le téléphone : **Réglages → Général → Notifications**, et colle l'adresse du programme.
+6. Dans Kairo, sur le téléphone : **Réglages → Notifs → Activer les notifications**, et colle l'adresse du programme.
 
 </details>
 

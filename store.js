@@ -2,7 +2,7 @@
 import * as L from './logic.js';
 
 // La version affichée dans les réglages : la même que le message « version X » envoyé sur GitHub.
-export const VERSION = '6.39';
+export const VERSION = '6.42';
 const STORE = 'kairo:v1';
 export const $ = selector => document.querySelector(selector);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -87,6 +87,7 @@ export const ICON = {
   area: svg('<path d="M12 3.500 19.500 7.500v9L12 20.500 4.500 16.500v-9zM4.700 8.700 12 12.500l7.300-3.800"/>'),
   more: svg('<path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="3"/>'),
   undo: svg('<path d="M9 6 4.500 10.500 9 15M5 10.500h8a6 6 0 0 1 6 6V18"/>'),
+  bell: svg('<path d="M6.500 16.500V11a5.500 5.500 0 0 1 11 0v5.500l1.500 1.500H5zM10 20.500h4"/>'),
   alarm: svg('<circle cx="12" cy="13" r="6.500"/><path d="M12 9.500V13l2 1.500M4.500 7 7 4.800M19.500 7 17 4.800"/>'),
   down: svg('<path d="m6 9.500 6 6 6-6"/>'),
   minus: svg('<path d="M5 12h14"/>'),

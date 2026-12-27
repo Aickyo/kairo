@@ -1,7 +1,7 @@
 // Les feuilles qui montent du bas : ajout, domaines et projets, bilans, météo, eau, agendas.
 import * as L from './logic.js';
 import * as agenda from './agenda.js';
-import { app, $, esc, plural, commit, toast, snapshot, undoTo, ICON, NO_LIST } from './store.js';
+import { app, $, esc, plural, commit, save, toast, snapshot, undoTo, ICON, NO_LIST } from './store.js';
 import * as W from './weather.js';
 import { THEMES, nextFeasts } from './feast.js';
 import * as T from './train.js';
@@ -16,7 +16,7 @@ import * as P from './push.js';
 import { NEWS } from './news.js';
 import { homeOptions, everyOptions } from './tasks.js';
 import { scroller, calm, EASE } from './motion.js';
-import { agendaStatus, displayToggles, stepper, show } from './settings.js';
+import { agendaStatus, displayToggles, stepper, upcoming } from './settings.js';
 
 const sheet = $('#sheet');
 let draft = null, place = null, live = null; // live : feuille à redessiner quand l'état change
@@ -318,6 +318,39 @@ function drawEvening() {
     <button type="button" class="pill full" data-act="close">Bonne nuit<i>${ICON.moon}</i></button></div>`, drawEvening, true);
 }
 
+// Une notification touchée : ce qu'elle rappelait, à cocher ou à remettre d'une heure.
+let recalled = [];
+function drawReminder() {
+  const { state, today } = app;
+  const items = recalled.map(([day, key]) => ({ day, o: L.occurrences(state, day, today).find(x => x.key === key) })).filter(x => x.o), left = items.filter(x => !x.o.done && !x.o.skipped);
+  if (!items.length) return sheet.close();
+  openSheet(`<div class="sheet-body" id="recall">${sheetHead(left.length ? 'À faire' : "C'est fait")}
+    <ul class="recall">${items.map(({ day, o }) => `<li><button type="button" class="recall-row" data-act="recall-one" data-kind="${o.kind}" data-id="${esc(o.id)}" data-key="${esc(o.key)}" data-day="${day}" aria-pressed="${o.done}"><i class="box">${o.done ? ICON.check : ''}</i><span><b>${esc(o.title)}</b>${o.note ? `<small>${esc(o.note.slice(0, 200))}</small>` : ''}</span>${o.time ? `<time>${o.time}</time>` : ''}</button></li>`).join('')}</ul>
+    ${left.length ? `<div class="recall-acts"><button type="button" class="pill full" data-act="recall-done">${left.length > 1 ? 'Tout est fait' : 'Fait'}<i>${ICON.check}</i></button>${P.linked() ? `<button type="button" class="quiet wide" data-act="recall-later">${ICON.alarm}Dans 1 heure</button>` : ''}</div>` : ''}</div>`, drawReminder, true);
+}
+const recallLeft = () => recalled.filter(([day, key]) => { const o = L.occurrences(app.state, day, app.today).find(x => x.key === key); return o && !o.done && !o.skipped; });
+export function openTap(go) {
+  if (!app.state.ready) return;
+  // Une saisie en cours passe avant.
+  if (document.querySelector('dialog[open] :is(input:not([type=hidden], [type=file]), textarea)')) return toast('Ferme cette fenêtre pour retrouver ton rappel.');
+  if (Array.isArray(go?.r)) { recalled = go.r.filter(x => typeof x?.[0] === 'string' && typeof x[1] === 'string'); return drawReminder(); }
+  if (typeof go?.e === 'string') return openDay(go.e);
+  if (go?.s === app.today) { openEvening(); save(); }
+}
+const RECALL = {
+  'recall-one': el => { const { kind, id, key, day } = el.dataset; L.toggle(app.state, kind, id, key, day, new Date()); commit(); },
+  'recall-done': () => {
+    const before = snapshot();
+    for (const [day, key] of recallLeft()) { const o = L.occurrences(app.state, day, app.today).find(x => x.key === key); L.toggle(app.state, o.kind, o.id, key, day, new Date()); }
+    dismiss(); commit(); toast('Bravo, c\'est fait', undoTo(before));
+  },
+  'recall-later': () => {
+    let at = 0;
+    for (const [day, key] of recallLeft()) at = L.postpone(app.state, day, [key], Date.now());
+    dismiss(); commit(); toast(`Je te le rappelle à ${L.nowTime(new Date(at))}`);
+  },
+};
+
 // Le lien entre les mesures : une phrase, ou ce qu'il manque pour en trouver un.
 function linkCard() {
   const { text, detail, left, any } = L.link(app.state, app.today);
@@ -383,17 +416,32 @@ const PUSH_SAYS = {
   other: "Cette adresse ne répond pas comme prévu. Vérifie le code collé dans Cloudflare.",
 };
 const pushSays = e => PUSH_SAYS[e.why] ?? PUSH_SAYS.other;
-const planned = () => L.reminders(app.state, app.today, Date.now());
-function nextReminder() {
-  const [next] = planned();
-  return next ? `Prochain rappel : ${esc(next.title)}, ${L.dayLabel(L.dayKey(new Date(next.at)), app.today).toLowerCase()} à ${next.time}.` : 'Aucun rappel à venir : il faut une routine ou une tâche avec une heure.';
+// Les notifications reçues : les ouvrir, ou les effacer.
+function openInbox() {
+  const list = P.inbox();
+  openSheet(`<div class="sheet-body" id="inbox">${sheetHead('Notifications')}
+    ${list.length ? `<ul class="notes">${list.map(n => `<li><button type="button" class="note-row" data-act="note-open" data-id="${esc(n.tag)}"><b>${esc(n.title)}</b><small>${esc(n.body)}</small></button><button type="button" class="round" data-act="note-drop" data-id="${esc(n.tag)}" aria-label="Effacer ${esc(n.title)}">${ICON.close}</button></li>`).join('')}</ul>
+    ${list.length > 1 ? '<button type="button" class="quiet wide" data-act="note-clear">Tout effacer</button>' : ''}` : '<p class="hint">Rien à traiter pour le moment.</p>'}</div>`, openInbox);
 }
+async function dropNotes(tags) { await P.discard(tags); app.render(); if ($('#inbox')) { if (P.inbox().length) openInbox(); else dismiss(); } app.onSave(); }
+// Les rappels à venir : supprimer l'un d'eux ne touche ni la tâche ni la routine.
+function openUpcoming() {
+  const list = upcoming().slice(0, 30), days = Map.groupBy ? Map.groupBy(list, r => L.dayKey(new Date(r.at))) : list.reduce((m, r) => { const d = L.dayKey(new Date(r.at)); return m.set(d, [...(m.get(d) ?? []), r]); }, new Map());
+  openSheet(`<div class="sheet-body" id="upcoming">${sheetHead('À venir')}
+    ${list.length ? `<p class="hint">Supprimer un rappel ne supprime ni la tâche, ni la routine, ni le rendez-vous.</p>${[...days].map(([day, rows]) => `<section><h3>${L.dayLabel(day, app.today)}</h3><ul class="notes">${rows.map(r => `<li><div class="note-row"><b>${esc(r.title)}</b><small>${r.time}</small></div><button type="button" class="round" data-act="note-mute" data-id="${r.id}" aria-label="Supprimer le rappel ${esc(r.title)}">${ICON.close}</button></li>`).join('')}</ul></section>`).join('')}` : '<p class="hint">Aucun rappel à venir.</p>'}</div>`, openUpcoming);
+}
+const NOTES = {
+  'push-in': openInbox, 'push-next': openUpcoming,
+  'note-open': async el => { const n = P.inbox().find(x => x.tag === el.dataset.id); if (!n) return; await P.discard([n.tag]); sheet.close(); app.render(); app.onSave(); openTap(n.go); },
+  'note-drop': el => dropNotes([el.dataset.id]),
+  'note-clear': () => dropNotes(P.inbox().map(n => n.tag)),
+  'note-mute': el => { const r = upcoming().find(x => x.id === el.dataset.id), before = snapshot(); if (!r) return; L.muteReminder(app.state, r, Date.now()); commit(); toast('Ce rappel ne sonnera pas', undoTo(before)); },
+};
 function openPush(message = P.linked() && P.problem() ? PUSH_SAYS[P.problem()] : '', address = '') {
   const note = message ? `<p class="hint warn" role="alert">${message}</p>` : '';
-  openSheet(`<form method="dialog" id="push">${sheetHead('Notifications')}
-    ${P.linked() ? `<p>${nextReminder()}</p>${note}
-    <div class="set-box">${show('push:routines', 'Routines')}${show('push:tasks', 'Tâches avec une heure')}</div>
-    <p class="hint" id="push-state">Ce que tu coches avant l'heure ne sonne pas. Ouvre Kairo au moins une fois toutes les deux semaines pour garder tes rappels.</p>
+  openSheet(`<form method="dialog" id="push">${sheetHead(P.linked() ? 'Liaison' : 'Notifications')}
+    ${P.linked() ? `<p>Kairo est relié à ton programme Cloudflare, qui envoie tes notifications quand il est fermé.</p>${note}
+    <p class="hint" id="push-state">Un essai part deux minutes après, une fois Kairo fermé.</p>
     <div class="chips"><button type="button" data-act="push-trial">Essai</button><button type="button" data-act="push-check">Vérifier</button><button type="button" class="danger" data-act="push-forget">Retirer</button></div>`
     : `<p>Pour te prévenir quand il est fermé, Kairo a besoin d'un petit programme gratuit chez Cloudflare. Il se prépare une fois, sur ordinateur.</p>
     <label class="field"><span class="label">Adresse du programme</span><input name="url" value="${esc(address)}" inputmode="url" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="200" placeholder="kairo.ton-nom.workers.dev"></label>
@@ -405,14 +453,15 @@ async function savePush(text) {
   if (!url) return problem("Colle l'adresse entière, elle finit par workers.dev.", '#push [name=url]');
   toast('Liaison en cours…');
   let why = '';
-  try { await P.link(url); await P.sync(planned()); } catch (e) { why = pushSays(e); }
+  try { await P.link(url); await P.sync(upcoming()); } catch (e) { why = pushSays(e); }
+  app.onSave();
   app.render();
   if (!$('#push')) return;
   openPush(why, url);
   if (!why) toast('Kairo est relié : une notification arrive');
 }
 async function pushTrial() {
-  try { await P.trial(planned()); } catch (e) { return openPush(pushSays(e)); }
+  try { await P.trial(upcoming()); } catch (e) { return openPush(pushSays(e)); }
   if ($('#push-state')) $('#push-state').textContent = "C'est parti. Ferme Kairo et verrouille ton téléphone : la notification arrive dans 2 minutes environ.";
 }
 async function pushCheck() {
@@ -811,7 +860,8 @@ const change = fn => el => { draft.touched = true; fn(el); renderEditor(); };
 export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
-  push: () => openPush(), 'push-trial': pushTrial, 'push-check': pushCheck, 'push-forget': async () => { await P.unlink().catch(() => {}); app.render(); openPush(); toast('Notifications retirées'); },
+  ...RECALL, ...NOTES,
+  push: () => openPush(), 'push-trial': pushTrial, 'push-check': pushCheck, 'push-forget': async () => { await P.unlink().catch(() => {}); app.onSave(); app.render(); openPush(); toast('Notifications retirées'); },
   counts: openCounts, 'count-pick': el => saveCount(el.dataset.title, el.dataset.day, true), 'count-drop': el => dropCount(el.dataset.id),
   find: openFind, news: openNews, 'find-day': el => openDay(el.dataset.day), 'find-item': el => editItem(el.dataset.kind, el.dataset.id),
   ...QUOTE_ACTIONS(() => { openSheet(quoteView(sheetHead), null, true); paintQuote(); }),

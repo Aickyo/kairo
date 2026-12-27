@@ -1,4 +1,5 @@
 // Accueil : un bandeau (score, prochain rendez-vous, prochaine étape), puis tâches, eau, météo et routines.
+import { inbox } from './push.js';
 import * as L from './logic.js';
 import { app, esc, ICON } from './store.js';
 import * as agenda from './agenda.js';
@@ -36,7 +37,7 @@ export function viewToday() {
   const busy = ahead.whole.length + ahead.items.length > 0;
   const later = hide['home:agenda'] ? null : L.nextMeeting(meetings, today, busy);
   const tiles = [hide['home:water'] ? '' : waterWidget(time), hide['home:weather'] ? '' : weatherWidget()].filter(Boolean);
-  return `<div class="narrow home">${head(feast.line ? `${date} · <b class="spectrum">${feast.line}</b>` : date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`)}
+  return `<div class="narrow home">${head(feast.line ? `${date} · <b class="spectrum">${feast.line}</b>` : date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`, inbox().length ? `<button type="button" class="round bell" data-act="push-in" aria-label="Notifications : ${inbox().length}">${ICON.bell}<b>${inbox().length}</b></button>` : '')}
       ${busy ? poster(ahead, later, step, done, total, hang) : `<section class="hero" aria-label="Journée : ${done} sur ${total}">${hang}<div class="hero-top"><strong class="score">${done}<span>/${total}</span></strong>${later ? soon(later) : ''}</div>${step}</section>`}
       ${countStrip()}
       ${notice(now)}

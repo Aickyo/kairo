@@ -1,5 +1,8 @@
 // Ce qui change à chaque version, du plus récent au plus ancien. La première est celle de VERSION (store.js).
 export const NEWS = [
+  ['6.42', ['La pastille compte les notifications reçues. Efface-les une par une, ou toutes, avec la cloche de l\'accueil.', 'Un onglet « Notifs » dans les réglages. Tu peux aussi y supprimer un rappel à venir.']],
+  ['6.41', ['Touche une notification : Kairo ouvre la bonne chose, avec « Fait » et « Dans 1 heure ».', "Le bilan du soir te prévient de ce qu'il reste et du premier rendez-vous de demain."]],
+  ['6.40', ['Tes rendez-vous te préviennent 15 minutes avant, même quand Kairo est fermé. Le délai se règle dans Notifications.', 'Les anniversaires du jour arrivent à 9 h.']],
   ['6.39', ["Kairo te prévient à l'heure de tes routines et de tes tâches, même quand il est fermé.", 'Ce que tu as déjà coché ne sonne pas.']],
   ['6.38', ['Notifications quand Kairo est fermé : un premier essai, à activer dans les réglages.']],
   ['6.37', ["Compte à rebours : choisis un événement, l'accueil affiche les jours qui restent.", "Les anniversaires de ton agenda s'affichent sur l'accueil une semaine avant."]],

@@ -53,9 +53,9 @@ async function subscription(cle) {
   try { return (await pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(cle) })).toJSON(); } catch { throw fail('push'); }
 }
 const site = () => (location.protocol === 'https:' ? new URL('./', location.href).href : 'https://example.com/');
-const note = (title, body, tag) => JSON.stringify({ title, body, tag });
+const note = (title, body, tag, go, fin) => JSON.stringify({ title, body, tag, go, fin }); // go : ce que Kairo ouvre quand on la touche
 async function plan(sub, list) {
-  const rappels = await Promise.all(list.map(async r => ({ id: r.id, a: r.at, fin: r.until, corps: await seal(note(r.title, r.body, r.id), sub.keys.p256dh, sub.keys.auth) })));
+  const rappels = await Promise.all(list.map(async r => ({ id: r.id, a: r.at, fin: r.until, corps: await seal(note(r.title, r.body, r.id, r.go, r.until), sub.keys.p256dh, sub.keys.auth) })));
   return { adresse: sub.endpoint, site: site(), rappels };
 }
 
@@ -75,7 +75,7 @@ export async function link(url) {
 // L'essai qui compte part aussi d'ici : deux minutes plus tard, l'application fermée.
 let running = null, again = null, timer = 0, trouble = '';
 export const problem = () => trouble;
-const line = r => `${r.at}|${r.title}|${r.body}`;
+const line = r => `${r.at}|${r.title}|${r.body}|${JSON.stringify(r.go ?? '')}`;
 async function send(list, now, keepalive) {
   if (!possible()) throw fail('install');
   if (Notification.permission !== 'granted') throw fail('refused');
@@ -115,6 +115,39 @@ export async function trial(list, now = Date.now()) {
   await sync(list, now);
   if (trouble) throw fail(trouble);
 }
+// La notification touchée, laissée par sw.js : lue une seule fois, et oubliée après cinq minutes.
+let seen = 0;
+export async function takeTap(now = Date.now()) {
+  try {
+    const box = await caches.open('kairo.tap'), kept = await box.match('tap');
+    if (!kept) return null;
+    const { at, go } = await kept.json();
+    await box.delete('tap');
+    if (at === seen || now - at > 5 * 60000) return null;
+    seen = at;
+    return go;
+  } catch { return null; }
+}
+// Les notifications reçues et pas encore traitées, gardées par sw.js. fresh dit lesquelles comptent encore.
+let received = [], chain = Promise.resolve();
+export const inbox = () => received;
+async function drop(box, tags) {
+  await Promise.all(tags.map(tag => box.delete(`n/${encodeURIComponent(tag)}`)));
+  const shown = await (await navigator.serviceWorker?.getRegistration())?.getNotifications?.() ?? [];
+  for (const n of shown) if (tags.includes(n.tag)) n.close();
+}
+const inTurn = work => (chain = chain.then(work).catch(() => {}));
+export const sweep = (fresh, mute) => inTurn(async () => {
+  const box = await caches.open('kairo.tap'), all = await Promise.all((await box.keys()).filter(r => r.url.includes('/n/')).map(async r => (await box.match(r)).json()));
+  const gone = all.filter(n => !fresh(n)).map(n => n.tag);
+  if (gone.length) await drop(box, gone);
+  if (mute) await box.put('mute', new Response('1')); else await box.delete('mute');
+  received = all.filter(n => !gone.includes(n.tag)).sort((a, b) => b.at - a.at);
+});
+export const discard = tags => inTurn(async () => {
+  await drop(await caches.open('kairo.tap'), tags);
+  received = received.filter(n => !tags.includes(n.tag));
+});
 export const state = () => call(data.url, 'GET', '/etat', data.jeton);
 export async function unlink() {
   const { url, jeton } = data;
