@@ -5,6 +5,7 @@ import * as agenda from './agenda.js';
 import { weather, weatherIcon, describe } from './weather.js';
 import { row, head, fold } from './parts.js';
 import { trainBoard } from './train.js';
+import { countStrip } from './count.js';
 import { THEMES, feastOn, nextFeasts, garland } from './feast.js';
 
 // app.feast : un thème regardé en avance depuis les réglages.
@@ -12,6 +13,9 @@ export function feastNow() {
   if (app.feast) return { theme: app.feast, wish: nextFeasts(app.today).find(f => f.theme === app.feast)?.wish ?? '', line: `Aperçu : ${THEMES[app.feast].name}` };
   return app.state.hide.feasts ? { theme: '', wish: '', line: '' } : feastOn(app.today);
 }
+
+// Les anniversaires ont leur carte : dans le bandeau, ils cacheraient le titre du jour.
+const meetings = day => agenda.eventsOn(day).filter(e => app.state.hide['home:birthdays'] || !e.allDay || !L.isBirthday(e));
 
 export function viewToday() {
   const { state, today } = app, { hide } = state;
@@ -28,12 +32,13 @@ export function viewToday() {
         <button type="button" class="go" data-act="toggle" data-kind="${next.kind}" data-id="${esc(next.id)}" data-key="${esc(next.key)}" data-day="${today}" aria-label="C'est fait : ${esc(next.title)}">${ICON.check}</button></div>`
     : `<div class="glass step"><div class="glass-text"><span class="spectrum">${total ? 'Tout est coché' : 'Rien de prévu'}</span><b>${total ? 'Journée bouclée' : 'Ta journée est libre'}</b></div></div>`;
 
-  const ahead = hide['home:agenda'] ? { whole: [], items: [] } : L.dayAhead(agenda.eventsOn(today), today, time);
+  const ahead = hide['home:agenda'] ? { whole: [], items: [] } : L.dayAhead(meetings(today), today, time);
   const busy = ahead.whole.length + ahead.items.length > 0;
-  const later = hide['home:agenda'] ? null : L.nextMeeting(agenda.eventsOn, today, busy);
+  const later = hide['home:agenda'] ? null : L.nextMeeting(meetings, today, busy);
   const tiles = [hide['home:water'] ? '' : waterWidget(time), hide['home:weather'] ? '' : weatherWidget()].filter(Boolean);
   return `<div class="narrow home">${head(feast.line ? `${date} · <b class="spectrum">${feast.line}</b>` : date, `${hello}${state.name ? ` ${esc(state.name)}` : ''}`)}
       ${busy ? poster(ahead, later, step, done, total, hang) : `<section class="hero" aria-label="Journée : ${done} sur ${total}">${hang}<div class="hero-top"><strong class="score">${done}<span>/${total}</span></strong>${later ? soon(later) : ''}</div>${step}</section>`}
+      ${countStrip()}
       ${notice(now)}
       ${hide['home:tasks'] ? '' : taskList(all.filter(o => o.kind === 'task'))}
       ${tiles.length ? `<div class="tiles n${tiles.length}" data-k="tiles">${tiles.join('')}</div>` : ''}
@@ -83,7 +88,7 @@ const soon = later => `<button type="button" class="glass soon" style="--c:${lat
 
 // La suite de la journée, sous son titre : « Demain aussi », « Jusqu'à vendredi » ou « Demain, Bureau ».
 function after(event) {
-  const { n, day, next } = L.dayRun(agenda.eventsOn, event, app.today);
+  const { n, day, next } = L.dayRun(meetings, event, app.today);
   if (n > 1) return `Jusqu'${n < 7 ? 'à ' : 'au '}${L.toDate(day).toLocaleDateString('fr-FR', n < 7 ? { weekday: 'long' } : { day: 'numeric', month: 'long' })}`;
   return n ? 'Demain aussi' : next ? `Demain, ${esc(next.title)}` : 'Toute la journée';
 }

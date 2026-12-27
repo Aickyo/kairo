@@ -23,11 +23,11 @@ export function row(o, { sub = '', aside = o.time } = {}) {
     </button></div></li>`;
 }
 
-export function eventRow(e, day, over = false) {
+export function eventRow(e, day, over = false, extra = '') {
   const long = e.last > e.first;
   const when = long && e.last > day ? `Jusqu'au ${L.dayLabel(e.last, app.today).toLowerCase()}` : e.allDay ? 'Journée' : e.end ? `${e.time} – ${e.end}` : e.time;
   return `<li class="row event${over ? ' over' : ''}"><div class="row-in"><i class="bar" style="background:${e.color}"></i><div class="row-body"><span class="row-text"><b>${esc(e.title)}</b>
-    <small>${when}${e.place ? ` · ${esc(e.place)}` : ''}</small></span></div></div></li>`;
+    <small>${when}${e.place ? ` · ${esc(e.place)}` : ''}</small></span>${extra}</div></div></li>`;
 }
 
 const anchor = (href, label) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;

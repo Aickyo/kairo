@@ -56,6 +56,7 @@ export const emptyState = () => ({
   nights: {}, sleepGoal: 480, aisles: {}, // aisles : rayon choisi à la main pour un article ; { bed, up } rangé au jour du lever ; objectif en minutes
   backup: { last: '', later: '' }, // jour de la dernière copie, et du dernier « plus tard »
   eveningAt: 20, // heure à partir de laquelle s'ouvre la fenêtre du soir
+  counts: [], // comptes à rebours : { id, title, date, cal } ; cal : l'événement vient de l'agenda
   hide: {}, closed: {}, // ce que l'utilisateur a masqué ou replié
 });
 
@@ -144,6 +145,7 @@ export function normalize(raw) {
     backup: { last: isDay(raw.backup?.last) ? raw.backup.last : '', later: isDay(raw.backup?.later) ? raw.backup.later : '' },
     eveningAt: clamp(raw.eveningAt, 17, 23, 20),
     aisles: Object.fromEntries(Object.entries(isObject(raw.aisles) ? raw.aisles : {}).filter(([, v]) => typeof v === 'string').slice(0, 500).map(([k, v]) => [text(k, 200), text(v, 20)])),
+    counts: (Array.isArray(raw.counts) ? named(raw.counts) : []).filter(c => isDay(c.date) && c.title).slice(0, 30).map(c => ({ id: c.id, title: text(c.title, 80), date: c.date, ...(c.cal ? { cal: true } : {}) })),
     hide: flags(raw.hide), closed: flags(raw.closed),
   };
 }
@@ -382,6 +384,60 @@ export function dayRun(eventsOn, event, today) {
   let n = 0;
   while (n < 60 && whole(addDays(today, n + 1)).some(same)) n++;
   return { n, day: addDays(today, n), next: n ? null : whole(addDays(today, 1)).find(e => e.first > today) ?? null };
+}
+
+/* ---------- Compte à rebours et anniversaires ---------- */
+
+// Un anniversaire se reconnaît à son titre, ou au nom de son agenda (« Anniversaires »).
+const PARTY = /\banniv|\bbirthday|🎂/i;
+export const isBirthday = e => PARTY.test(e.title) || PARTY.test(e.calendar ?? '');
+// « 🎂 Anniversaire de Paul » : Paul. Un anniversaire de mariage garde son titre.
+export function birthdayName(title) {
+  const whole = title.replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s+/g, ' ').trim();
+  const name = /mariage|rencontre|pacs/i.test(whole) ? whole : whole
+    .replace(/^(?:joyeux |bon )?anniv(?:ersaires?)?\b\.?\s*[:–-]?\s*(?:de la |de l['’]|de |du |des |d['’])?/i, '')
+    .replace(/['’]s birthday$|^birthday(?: of)?\s*:?\s*/i, '').replace(/[\s:–(-]+(?:anniv(?:ersaire)?\.?|birthday)\)?$/i, '').trim();
+  return name ? name[0].toUpperCase() + name.slice(1) : 'Anniversaire';
+}
+export function nextBirthdays(eventsOn, today, within = 7) {
+  const out = [];
+  for (let n = 0; n <= within; n++) {
+    const day = addDays(today, n), names = new Set();
+    for (const e of eventsOn(day)) {
+      const title = birthdayName(e.title);
+      if (e.first !== day || !isBirthday(e) || names.has(title)) continue;
+      names.add(title);
+      out.push({ kind: 'birthday', id: `${day}|${title}`, title, day, n });
+    }
+  }
+  return out;
+}
+// Déplacé dans l'agenda, l'événement garde son compte à rebours : on prend sa date la plus proche, à un mois près.
+function countDay({ title, date, cal }, eventsOn) {
+  if (!cal) return date;
+  for (let i = 0; i <= 31; i++) for (const day of [addDays(date, i), addDays(date, -i)]) if (eventsOn(day).some(e => e.title === title && e.first === day)) return day;
+  return date;
+}
+// Ce que montre l'accueil, du plus proche au plus lointain ; un compte à rebours passé disparaît.
+export function countdowns(state, eventsOn, today) {
+  const own = state.counts.map(c => { const day = countDay(c, eventsOn); return { kind: 'count', id: c.id, title: c.title, day, n: daysSince(today, day) }; }).filter(c => c.n >= 0);
+  const party = state.hide['home:birthdays'] ? [] : nextBirthdays(eventsOn, today).filter(b => !own.some(c => c.day === b.day && birthdayName(c.title) === b.title));
+  return [...own, ...party].sort((a, b) => a.n - b.n);
+}
+// Dans l'agenda, ce qui mérite d'être attendu : les événements qui n'arrivent qu'une fois.
+export function countable(state, eventsOn, today, max = 5) {
+  const found = new Map();
+  for (let n = 1; n <= 365; n++) {
+    const day = addDays(today, n);
+    for (const e of eventsOn(day)) if (e.first === day && !isBirthday(e)) found.set(e.title, found.has(e.title) ? null : { title: e.title, day, n, color: e.color });
+  }
+  return [...found.values()].filter(x => x && !state.counts.some(c => c.title === x.title)).slice(0, max);
+}
+export function addCount(state, title, date, cal = false) {
+  const name = title.trim().slice(0, 80);
+  if (!name || !isDay(date) || state.counts.some(c => c.title === name && c.date === date)) return false;
+  state.counts.push({ id: uid(), title: name, date, ...(cal ? { cal: true } : {}) });
+  return true;
 }
 
 /* ---------- Tâches, domaines, projets ---------- */

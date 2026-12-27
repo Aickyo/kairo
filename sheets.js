@@ -11,6 +11,7 @@ import { shopView, paintShop, SHOP_ACTIONS } from './shop.js';
 import { eventRow, linkChips } from './parts.js';
 import { quoteLine, quoteView, paintQuote, QUOTE_ACTIONS } from './quote.js';
 import { findView } from './find.js';
+import { countView } from './count.js';
 import { NEWS } from './news.js';
 import { homeOptions, everyOptions } from './tasks.js';
 import { scroller, calm, EASE } from './motion.js';
@@ -368,13 +369,32 @@ export function openFind() {
 }
 const openNews = () => openSheet(`<div class="sheet-body">${sheetHead('Nouveautés')}${NEWS.map(([v, list], i) => `<section class="news"><h3>Version ${v}${i ? '' : '<small>La tienne</small>'}</h3><ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}</div>`);
 
+/* ---------- Comptes à rebours ---------- */
+
+const openCounts = () => openSheet(countView(sheetHead), openCounts);
+function saveCount(title, date, cal) {
+  if (date < app.today) return problem('Choisis une date à venir', '#count [name=date]');
+  if (!L.addCount(app.state, title, date, cal)) return toast('Déjà dans tes comptes à rebours');
+  commit();
+  openCounts();
+  sheet.scrollTop = 0;
+}
+function dropCount(id) {
+  const before = snapshot();
+  app.state.counts = app.state.counts.filter(c => c.id !== id);
+  commit();
+  openCounts();
+  toast('Compte à rebours retiré', undoTo(before));
+}
+
 /* ---------- Un jour du calendrier, affichage des tâches ---------- */
 
+const waitable = e => e.first > app.today && !L.isBirthday(e) && !app.state.counts.some(c => c.title === e.title && c.date === e.first);
 export function openDay(day) {
   const events = agenda.eventsOn(day);
   const title = L.toDate(day).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   openSheet(`<div class="sheet-body">${sheetHead(title[0].toUpperCase() + title.slice(1))}
-    ${events.length ? `<ul class="tomorrow">${events.map(e => eventRow(e, day)).join('')}</ul>` : '<p class="hint">Rien de prévu ce jour-là.</p>'}</div>`);
+    ${events.length ? `<ul class="tomorrow">${events.map(e => eventRow(e, day, false, waitable(e) ? `<button type="button" class="round" data-act="count-pick" data-title="${esc(e.title)}" data-day="${e.first}" aria-label="Compter les jours jusqu'à ${esc(e.title)}">${ICON.alarm}</button>` : '')).join('')}</ul>` : '<p class="hint">Rien de prévu ce jour-là.</p>'}</div>`);
 }
 
 function openCalendars() {
@@ -733,6 +753,7 @@ const change = fn => el => { draft.touched = true; fn(el); renderEditor(); };
 export const SHEET_ACTIONS = {
   close: () => dismiss(),
   day: el => openDay(el.dataset.day),
+  counts: openCounts, 'count-pick': el => saveCount(el.dataset.title, el.dataset.day, true), 'count-drop': el => dropCount(el.dataset.id),
   find: openFind, news: openNews, 'find-day': el => openDay(el.dataset.day), 'find-item': el => editItem(el.dataset.kind, el.dataset.id),
   ...QUOTE_ACTIONS(() => { openSheet(quoteView(sheetHead), null, true); paintQuote(); }),
   feasts: openFeasts,
@@ -868,6 +889,7 @@ sheet.addEventListener('submit', e => {
   const data = new FormData(e.target);
   if (e.target.id === 'editor') return saveDraft();
   if (e.target.id === 'place') return savePlace(data);
+  if (e.target.id === 'count') return saveCount(String(data.get('title')), String(data.get('date')), false);
   if (e.target.id === 'section') return saveSection(String(data.get('title')).trim());
   if (e.target.id === 'city') return findCity(String(data.get('q')).trim());
   if (e.target.id === 'train-key') return saveTrainKey(String(data.get('key')).trim());

@@ -1,5 +1,7 @@
 // Ce qui change à chaque version, du plus récent au plus ancien. La première est celle de VERSION (store.js).
 export const NEWS = [
+  ['6.37', ["Compte à rebours : choisis un événement, l'accueil affiche les jours qui restent.", "Les anniversaires de ton agenda s'affichent sur l'accueil une semaine avant."]],
+  ['6.36', ["Le haut des écrans remonte encore un peu."]],
   ['6.35', ["Le haut des écrans remonte un peu : moins d'espace vide sous l'heure."]],
   ['6.34', ["Le haut des écrans est un peu plus bas, pour éviter le flou que l'iPhone ajoute sous l'heure."]],
   ['6.33', ["La recherche s'ouvre dans une zone en haut : l'accueil reste visible derrière.", 'Le mode courses range tous les articles dans une seule tâche « Courses ».']],

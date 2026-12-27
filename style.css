@@ -23,7 +23,7 @@ html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
 html.short { --safe-b: 0px; }
 /* Depuis iOS 26, l'iPhone floute le haut des applications web, jusqu'à 40 points sous l'heure : on commence plus bas. */
 :root { --safe-t: env(safe-area-inset-top, 0px); }
-@supports (-webkit-touch-callout: none) { @media (display-mode: standalone) and (orientation: portrait) and (max-width: 899px) { :root { --safe-t: calc(env(safe-area-inset-top, 0px) + 14px); } } }
+@supports (-webkit-touch-callout: none) { @media (display-mode: standalone) and (orientation: portrait) and (max-width: 899px) { :root { --safe-t: calc(env(safe-area-inset-top, 0px) + 7px); } } }
 #scroll { position: fixed; inset: 0; overflow: hidden auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 html { background: var(--bg); -webkit-text-size-adjust: 100%; }
 body { background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.35; letter-spacing: -.012em; }
@@ -235,6 +235,25 @@ summary span { font-weight: 400; margin-left: 6px; }
 .step b { min-width: 0; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .step .go { position: relative; width: 40px; height: 40px; }
 .step .go::after { content: ''; position: absolute; inset: -4px; }
+/* Compte à rebours */
+.counts { display: flex; gap: 10px; margin-top: 10px; }
+.counts.many { margin-inline: -16px; padding-inline: 16px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding: 16px; scrollbar-width: none; }
+.counts::-webkit-scrollbar { display: none; }
+.count { flex: 1 0 100%; min-width: 0; min-height: 72px; display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-radius: 22px; background: linear-gradient(110deg, #1d3350, #17171b 75%); text-align: left; scroll-snap-align: start; }
+.count.birthday { background: linear-gradient(110deg, #4a2440, #17171b 75%); }
+.many .count { flex-basis: calc(50% - 5px); gap: 11px; padding-inline: 13px; }
+.slide .count { flex: 0 0 auto; min-width: 40%; max-width: 78%; padding-right: 18px; }
+.count strong { flex: none; min-width: 36px; font-size: 30px; line-height: 1; font-weight: 680; letter-spacing: -.04em; text-align: center; font-variant-numeric: tabular-nums; }
+.count strong small { display: block; margin-top: 3px; font-size: 12px; font-weight: 540; letter-spacing: 0; color: #a9cdf5; }
+.count.birthday strong small, .count.birthday i { color: #f6a0be; }
+.count i { flex: none; width: 36px; display: grid; place-items: center; color: #a9cdf5; }
+.count i svg { width: 28px; height: 28px; }
+.count > span { min-width: 0; }
+.count b, .count span small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.count b { font-size: 16.5px; font-weight: 600; }
+.count span small { margin-top: 2px; font-size: 13.5px; color: var(--soft); }
+.count:active { opacity: .7; }
+.count-when { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
 .strip-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 4px 4px; }
 .strip-head h2 { font-size: 21px; font-weight: 660; }
 .strip-head h2 span { margin-left: 6px; font-size: 15px; font-weight: 500; letter-spacing: -.01em; color: var(--faint); }
