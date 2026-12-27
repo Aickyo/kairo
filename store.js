@@ -1,8 +1,8 @@
 // État partagé, enregistrement et petits outils d'affichage.
 import * as L from './logic.js';
 
-// La version affichée dans les réglages : la même que le message « version X » envoyé sur GitHub.
-export const VERSION = '6.42';
+// Le numéro prévu. Les réglages affichent celui de GitHub (settings.js), et celui-ci seulement tant qu'il n'a pas pu être lu.
+export const VERSION = '7.1';
 const STORE = 'kairo:v1';
 export const $ = selector => document.querySelector(selector);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);

@@ -16,7 +16,7 @@ import * as P from './push.js';
 import { NEWS } from './news.js';
 import { homeOptions, everyOptions } from './tasks.js';
 import { scroller, calm, EASE } from './motion.js';
-import { agendaStatus, displayToggles, stepper, upcoming } from './settings.js';
+import { agendaStatus, displayToggles, stepper, upcoming, version } from './settings.js';
 
 const sheet = $('#sheet');
 let draft = null, place = null, live = null; // live : feuille à redessiner quand l'état change
@@ -401,7 +401,7 @@ export function openFind() {
   sheet.scrollTop = 0;
   $('#find-q').focus({ preventScroll: true });
 }
-const openNews = () => openSheet(`<div class="sheet-body">${sheetHead('Nouveautés')}${NEWS.map(([v, list], i) => `<section class="news"><h3>Version ${v}${i ? '' : '<small>La tienne</small>'}</h3><ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}</div>`);
+const openNews = () => openSheet(`<div class="sheet-body">${sheetHead('Nouveautés')}${NEWS.map(([v, list], i) => `<section class="news"><h3>Version ${i ? v : version()}${i ? '' : '<small>La tienne</small>'}</h3><ul>${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul></section>`).join('')}</div>`);
 
 /* ---------- Notifications ---------- */
 

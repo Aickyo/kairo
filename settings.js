@@ -34,9 +34,17 @@ export function agendaStatus() {
 
 /* ---------- Version ---------- */
 
-let online = '', checked = 0; // la dernière version publiée sur GitHub
-const newer = (a, b) => { const [x, y] = [a, b].map(v => v.split('.').map(Number)); return (x[0] - y[0] || x[1] - y[1]) > 0; };
-const versionNote = () => (!online ? '' : newer(online, VERSION) ? `La version ${online} est sur GitHub. Elle s'installera toute seule : ferme et rouvre Kairo dans quelques minutes.` : 'À jour : c\'est la dernière version sur GitHub.');
+// Le numéro est celui du message « version X » sur GitHub, quel qu'il soit : on y cherche la publication dont l'empreinte
+// (le nom de la copie, dans sw.js) est celle du Kairo installé. Le résultat est gardé, pour l'afficher sans réseau.
+const KEPT = 'kairo:version';
+let known = {}, online = '', checked = 0, asking = false; // known : { print, number } ; online : une version plus récente que celle-ci
+try { known = JSON.parse(localStorage.getItem(KEPT)) ?? {}; } catch { /* rien de gardé */ }
+const PRINT = /kairo-[0-9a-f]{10}/;
+const mine = 'caches' in window ? caches.keys().then(keys => keys.find(k => PRINT.test(k)) ?? '', () => '') : Promise.resolve('');
+let installed = known.print ?? '';
+mine.then(print => { installed = print; });
+export const version = () => (known.number && known.print === installed ? known.number : VERSION);
+const versionNote = () => (!checked ? '' : online ? `La version ${online} est sur GitHub. Elle s'installera toute seule : ferme et rouvre Kairo dans quelques minutes.` : 'À jour : c\'est la dernière version sur GitHub.');
 // Les rappels à venir, tels qu'ils partiront.
 export const upcoming = () => L.reminders(app.state, app.today, Date.now(), agenda.eventsOn);
 const badge = () => show('badge', "Pastille sur l'icône");
@@ -52,13 +60,24 @@ function notifications(notif, hint) {
     + group('Cloudflare', link('push', 'Liaison', 'Reliée'), 'Ouvre Kairo après un changement dans Proton, et au moins une fois toutes les deux semaines.');
 }
 async function checkVersion() {
-  if (!agenda.repo() || Date.now() - checked < 5 * 60000) return;
-  checked = Date.now();
+  const repo = agenda.repo();
+  if (!repo || asking || Date.now() - checked < 5 * 60000) return;
+  asking = true;
+  const get = async url => { const r = await fetch(url, { signal: AbortSignal.timeout?.(12000) }); if (!r.ok) throw new Error(r.status); return r; };
   try {
-    const list = await (await fetch(`https://api.github.com/repos/${agenda.repo()}/commits?per_page=10`, { signal: AbortSignal.timeout?.(12000) })).json();
-    online = list.map(c => /^version (\d+\.\d+)/i.exec(c.commit.message)?.[1]).find(Boolean) ?? online;
-  } catch { checked = 0; } // hors ligne : on réessaiera
-  if ($('#version-note')) $('#version-note').textContent = versionNote();
+    const print = await mine, commits = await (await get(`https://api.github.com/repos/${repo}/commits?per_page=30`)).json();
+    const named = i => commits.slice(i).map(x => /^v(?:ersion)?\s*(\d+(?:\.\d+)*)/i.exec(x.commit.message)?.[1]).find(Boolean) ?? '';
+    // La plus récente d'abord ; on ne remonte que si celle-ci n'est pas encore installée.
+    for (let i = 0; i < Math.min(commits.length, 6); i++) {
+      const theirs = PRINT.exec(await (await get(`https://raw.githubusercontent.com/${repo}/${commits[i].sha}/sw.js`)).text())?.[0];
+      online = i || theirs !== print ? named(0) : '';
+      if (theirs !== print) continue;
+      if (named(i)) { known = { print, number: named(i) }; localStorage.setItem(KEPT, JSON.stringify(known)); }
+      break;
+    }
+    checked = Date.now();
+  } catch { /* hors ligne : on réessaiera */ } finally { asking = false; }
+  if ($('#version-note')) { $('#version-note').textContent = versionNote(); $('[data-act=news] em').textContent = version(); }
 }
 
 export function viewSettings() {
@@ -69,7 +88,7 @@ export function viewSettings() {
   const pages = {
     general: ['Général', () => group('Profil', `<label class="set-row"><span>Prénom</span><input id="set-name" value="${esc(state.name)}" placeholder="Ton prénom" maxlength="40" autocomplete="given-name"></label>`)
       + group('Données', link('backup', 'Enregistrer une copie', state.backup.last ? L.toDate(state.backup.last).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }) : 'Jamais') + link('restore', 'Restaurer une copie') + show('home:backup', 'Me le rappeler chaque mois') + '<input type="file" id="restore" accept=".json,application/json" hidden>', 'Tout reste sur cet appareil. Sur iPhone, choisis « Enregistrer dans Fichiers », puis iCloud Drive.')
-      + `<section class="set"><h2>À propos</h2><div class="set-box">${link('news', 'Version', VERSION)}</div><p class="hint" id="version-note">${versionNote()}</p></section>`],
+      + `<section class="set"><h2>À propos</h2><div class="set-box">${link('news', 'Version', version())}</div><p class="hint" id="version-note">${versionNote()}</p></section>`],
     home: ['Accueil', () => group('Ce qui s\'affiche', show('home:weather', 'Météo') + show('home:water', "Suivi de l'eau") + show('home:rer', 'RER B à Villeparisis') + show('home:agenda', 'Agenda dans le bandeau') + show('home:routines', 'Routines') + show('home:tasks', 'Tâches du jour'))
       + group('Compte à rebours', link('counts', 'Mes comptes à rebours') + show('home:birthdays', 'Anniversaires de la semaine'), "Les anniversaires viennent de ton agenda Proton.")
       + group('Thèmes de fête', show('feasts', 'Changer de thème les jours de fête') + link('feasts', 'Prochaines fêtes'), "Noël, Nouvel An, Pâques, Halloween… L'accueil s'habille tout seul et te prévient des jours fériés.")
