@@ -171,10 +171,11 @@ function card() {
       <button type="button" class="edit-ok" data-act="e-done" aria-label="Terminer la saisie">${ICON.check}</button></div></li>`;
 }
 
+// Dans « Personnel & quotidien », une nouvelle tâche est pour aujourd'hui, sauf si on change sa date.
 // home et section : où la ranger ; after : la tâche sous laquelle elle se place, sinon en tête de liste.
 function blank({ home = LISTS[app.list] ? '' : app.list, section = '', after = '' } = {}) {
-  const { today, list } = app;
-  return { id: '', key: L.uid(), after, at: { home, section }, title: '', note: '', checks: [], date: list === 'today' ? today : null, time: '', every: '', urgent: list === 'urgent', home, section, when: false };
+  const { today, list, state } = app, daily = state.areas.some(a => a.id === home && L.isDaily(a));
+  return { id: '', key: L.uid(), after, at: { home, section }, title: '', note: '', checks: [], date: list === 'today' || daily ? today : null, time: '', every: '', urgent: list === 'urgent', home, section, when: false };
 }
 export function openCard(id = '', at) {
   const t = app.state.tasks.find(x => x.id === id);

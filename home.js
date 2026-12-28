@@ -180,8 +180,9 @@ const doses = slots => `<li class="doses" data-k="doses-${esc(slots[0].id)}">${s
 
 /* ---------- Tâches ---------- */
 
+// Tout est coché : la liste quitte l'accueil. Les tâches terminées restent dans l'onglet Tâches.
 function taskList(list) {
-  if (!list.length) return '';
+  if (list.every(o => o.done)) return '';
   const line = o => row(o, { aside: o.lateFrom && !o.done ? '<em>En retard</em>' : o.time });
   const open = list.filter(o => !o.done), closed = list.filter(o => o.done);
   return `<section>${title('Tâches', 'tab', ' data-tab="tasks"', 'Tout voir')}<ul class="list">${open.map(line).join('')}</ul>
