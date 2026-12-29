@@ -128,24 +128,41 @@ export async function takeTap(now = Date.now()) {
     return go;
   } catch { return null; }
 }
-// Les notifications reçues et pas encore traitées, gardées par sw.js. fresh dit lesquelles comptent encore.
+// Ce qui attend dans la cloche : les notifications reçues, gardées par sw.js, puis les tâches du jour.
+// Une notification qui ne parle que de tâches déjà affichées n'y est pas en double. Même règle dans count(), sw.js.
 let received = [], chain = Promise.resolve();
 export const inbox = () => received;
+export function waitingList(all, tasks, cleared, day) {
+  const due = tasks.filter(t => t.day <= day), keys = new Set(due.map(t => t.key));
+  const twin = n => Array.isArray(n.go?.r) && n.go.r.every(([, k]) => keys.has(k) && !(cleared[k] < n.at));
+  return [...all.filter(n => !n.go?.m && !twin(n)), ...due.filter(t => !(t.key in cleared))];
+}
+const read = async (box, name) => (await box.match(name))?.json();
+const notes = async box => Promise.all((await box.keys()).filter(r => r.url.includes('/n/')).map(async r => (await box.match(r)).json()));
 async function drop(box, tags) {
   await Promise.all(tags.map(tag => box.delete(`n/${encodeURIComponent(tag)}`)));
   const shown = await (await navigator.serviceWorker?.getRegistration())?.getNotifications?.() ?? [];
   for (const n of shown) if (tags.includes(n.tag)) n.close();
 }
 const inTurn = work => (chain = chain.then(work).catch(() => {}));
-export const sweep = (fresh, mute) => inTurn(async () => {
-  const box = await caches.open('kairo.tap'), all = await Promise.all((await box.keys()).filter(r => r.url.includes('/n/')).map(async r => (await box.match(r)).json()));
+// fresh dit quelles notifications comptent encore ; tasks : L.dueTasks.
+export const sweep = (fresh, mute, tasks = [], day = '') => inTurn(async () => {
+  const box = await caches.open('kairo.tap'), all = await notes(box), kept = await read(box, 'cleared'), cleared = kept?.day === day ? kept.keys : {};
   const gone = all.filter(n => !fresh(n)).map(n => n.tag);
   if (gone.length) await drop(box, gone);
   if (mute) await box.put('mute', new Response('1')); else await box.delete('mute');
-  received = all.filter(n => !gone.includes(n.tag)).sort((a, b) => b.at - a.at);
+  await box.put('tasks', new Response(JSON.stringify(tasks.map(({ key, day }) => ({ key, day })))));
+  received = waitingList(all.filter(n => !gone.includes(n.tag)).sort((a, b) => b.at - a.at), tasks.map(t => ({ ...t, tag: `t-${t.key}`, task: true, go: { r: [[t.day, t.key]] } })), cleared, day);
 });
-export const discard = tags => inTurn(async () => {
-  await drop(await caches.open('kairo.tap'), tags);
+// Effacer une tâche de la cloche ne la supprime pas : elle revient le lendemain si elle n'est pas faite.
+export const discard = (tags, day = '') => inTurn(async () => {
+  const box = await caches.open('kairo.tap'), done = received.filter(n => n.task && tags.includes(n.tag)).map(n => n.key), out = tags.filter(tag => !received.some(n => n.task && n.tag === tag));
+  if (done.length) {
+    const kept = await read(box, 'cleared'), keys = { ...(kept?.day === day ? kept.keys : {}), ...Object.fromEntries(done.map(k => [k, Date.now()])) };
+    await box.put('cleared', new Response(JSON.stringify({ day, keys })));
+    out.push(...(await notes(box)).filter(n => Array.isArray(n.go?.r) && n.go.r.every(([, k]) => k in keys)).map(n => n.tag));
+  }
+  await drop(box, out);
   received = received.filter(n => !tags.includes(n.tag));
 });
 export const state = () => call(data.url, 'GET', '/etat', data.jeton);

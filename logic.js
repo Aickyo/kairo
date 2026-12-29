@@ -355,6 +355,9 @@ export function laterDays(today) {
 const muteKey = r => ('sm'.includes(r.id[0]) ? r.id : `${r.id}|${r.title}`.slice(0, 400));
 export const muteReminder = (state, r, now) => { state.muted = [...state.muted.filter(m => m.at > now), { id: muteKey(r), at: r.at }]; };
 // Une notification reçue compte encore tant qu'elle n'est ni périmée, ni faite, ni remise à plus tard.
+// Les tâches datées pas encore faites, pour la cloche et la pastille. Les jours suivants servent quand Kairo reste fermé.
+export const dueTasks = (state, today, now) => state.tasks.filter(t => !t.doneOn && t.date && t.date <= addDays(today, 14) && !state.later.some(l => l.key === t.id && l.at > now))
+  .map(t => ({ key: t.id, day: t.date, title: t.title, body: t.date < today ? 'En retard' : `Aujourd'hui${t.time ? ` à ${t.time}` : ''}` }));
 export function stillOpen(state, today, now, n) {
   if (!(n.fin > now)) return false;
   if (n.go?.m) return false; // le résumé du matin est lu dès que Kairo s'ouvre

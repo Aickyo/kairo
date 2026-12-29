@@ -1,7 +1,7 @@
 // Kairo s'ouvre depuis la copie gardée sur l'appareil, sans attendre le réseau.
 // Le nom de cette copie est l'empreinte des fichiers : c'est lui qui fait arriver les mises à jour.
 // Après tout changement dans site/ : node tests/empreinte.mjs
-const CACHE = 'kairo-25843ecfb2';
+const CACHE = 'kairo-72316e1663';
 // Le personnage en 3D est lourd : téléchargé à la première ouverture de l'onglet Santé, puis gardé. Changer ce nom quand 3d/ change.
 const HEAVY = 'kairo-3d-2';
 const FILES = ['./', 'style.css', 'app.js', 'store.js', 'home.js', 'tasks.js', 'gestures.js', 'plus.js', 'find.js', 'count.js', 'push.js', 'changes.js', 'tri.js', 'quote.js', 'news.js', 'motion.js', 'morph.js', 'views.js', 'parts.js', 'settings.js', 'weather.js', 'train.js', 'trip.js', 'map.js', 'plan.js', 'shop.js', 'rayons.js', 'health.js', 'avatar.js', 'sheets.js', 'logic.js', 'ics.js', 'agenda.js', 'hero.js', 'feast.js', 'manifest.webmanifest',
@@ -40,11 +40,15 @@ self.addEventListener('fetch', e => {
   e.respondWith(caches.open(CACHE).then(async c => (await c.match(key)) ?? fetch(key, { cache: 'no-cache' })));
 });
 
-// Les notifications reçues sont gardées ici jusqu'à ce qu'elles soient faites ou effacées : la pastille de l'icône les compte.
+// Les notifications reçues sont gardées ici jusqu'à ce qu'elles soient faites ou effacées. La pastille les compte, avec les tâches du jour
+// que Kairo a laissées dans « tasks ». Même règle que waitingList(), push.js.
 const BOX = 'kairo.tap', slot = tag => `n/${encodeURIComponent(tag)}`;
 async function count() {
   const box = await caches.open(BOX), all = await Promise.all((await box.keys()).filter(r => r.url.includes('/n/')).map(async r => (await box.match(r)).json()));
-  const n = await box.match('mute') ? 0 : all.filter(x => x.fin > Date.now()).length;
+  const read = async name => (await box.match(name))?.json(), d = new Date(), day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const due = (await read('tasks') ?? []).filter(t => t.day <= day), keys = new Set(due.map(t => t.key)), kept = await read('cleared'), cleared = kept?.day === day ? kept.keys : {};
+  const twin = x => Array.isArray(x.go?.r) && x.go.r.every(([, k]) => keys.has(k) && !(cleared[k] < x.at));
+  const n = await box.match('mute') ? 0 : all.filter(x => x.fin > Date.now() && !x.go?.m && !twin(x)).length + due.filter(t => !(t.key in cleared)).length;
   await self.navigator.setAppBadge?.(n);
 }
 async function receive(said) {

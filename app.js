@@ -116,10 +116,10 @@ const remind = () => { if (agendaRead) pushSoon(upcoming); };
 // La pastille de l'icône : les notifications reçues et pas encore traitées. Sans Cloudflare, ce qu'il reste à faire aujourd'hui.
 app.onSave = async function updateBadge() {
   remind();
-  const { state, today } = app, off = !!state.hide.badge, before = inbox().length;
+  const { state, today } = app, off = !!state.hide.badge, look = () => inbox().map(n => n.tag + n.title + n.body).join('|'), before = look();
   if (pushLinked()) {
-    await sweep(n => L.stillOpen(app.state, app.today, Date.now(), n), off);
-    if (inbox().length !== before && !busy() && !editing()) refresh();
+    await sweep(n => L.stillOpen(app.state, app.today, Date.now(), n), off, L.dueTasks(state, today, Date.now()), today);
+    if (look() !== before && !busy() && !editing()) refresh();
   }
   if (!('setAppBadge' in navigator)) return;
   const { done, total } = L.progress(state, today, today);

@@ -1,5 +1,6 @@
 // Ce qui change à chaque version, du plus récent au plus ancien. La première est celle de VERSION (store.js).
 export const NEWS = [
+  ['7.6', ["Tes tâches du jour apparaissent dans la cloche et sont comptées sur l'icône de Kairo."]],
   ['7.5', ["Une tâche ajoutée dans « Personnel & quotidien » est prévue pour aujourd'hui.", "La liste des tâches quitte l'accueil quand tout est coché."]],
   ['7.4', ["Un rappel pour boire, seulement si tu es en retard sur ton objectif d'eau.", 'La cloche des notifications descend un peu.']],
   ['7.3', ["Trie tes tâches en retard une par une : aujourd'hui, demain, plus tard, fait ou supprimer.", 'Un résumé du matin en notification : la météo, ton premier rendez-vous et tes tâches.', 'Le rappel d\'une routine ou d\'une tâche ne montre plus que son nom.']],

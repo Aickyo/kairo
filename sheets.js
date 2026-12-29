@@ -426,7 +426,7 @@ function openInbox() {
     ${list.length ? `<ul class="notes">${list.map(n => `<li><button type="button" class="note-row" data-act="note-open" data-id="${esc(n.tag)}"><b>${esc(n.title)}</b><small>${esc(n.body || L.nowTime(new Date(n.at)))}</small></button><button type="button" class="round" data-act="note-drop" data-id="${esc(n.tag)}" aria-label="Effacer ${esc(n.title)}">${ICON.close}</button></li>`).join('')}</ul>
     ${list.length > 1 ? '<button type="button" class="quiet wide" data-act="note-clear">Tout effacer</button>' : ''}` : '<p class="hint">Rien à traiter pour le moment.</p>'}</div>`, openInbox);
 }
-async function dropNotes(tags) { await P.discard(tags); app.render(); if ($('#inbox')) { if (P.inbox().length) openInbox(); else dismiss(); } app.onSave(); }
+async function dropNotes(tags) { await P.discard(tags, app.today); app.render(); if ($('#inbox')) { if (P.inbox().length) openInbox(); else dismiss(); } app.onSave(); }
 // Les rappels à venir : supprimer l'un d'eux ne touche ni la tâche ni la routine.
 function openUpcoming() {
   const list = upcoming().slice(0, 30), days = Map.groupBy ? Map.groupBy(list, r => L.dayKey(new Date(r.at))) : list.reduce((m, r) => { const d = L.dayKey(new Date(r.at)); return m.set(d, [...(m.get(d) ?? []), r]); }, new Map());
@@ -435,7 +435,7 @@ function openUpcoming() {
 }
 const NOTES = {
   'push-in': openInbox, 'push-next': openUpcoming,
-  'note-open': async el => { const n = P.inbox().find(x => x.tag === el.dataset.id); if (!n) return; await P.discard([n.tag]); sheet.close(); app.render(); app.onSave(); openTap(n.go); },
+  'note-open': async el => { const n = P.inbox().find(x => x.tag === el.dataset.id); if (!n) return; if (!n.task) await P.discard([n.tag]); sheet.close(); app.render(); app.onSave(); openTap(n.go); },
   'note-drop': el => dropNotes([el.dataset.id]),
   'note-clear': () => dropNotes(P.inbox().map(n => n.tag)),
   'note-mute': el => { const r = upcoming().find(x => x.id === el.dataset.id), before = snapshot(); if (!r) return; L.muteReminder(app.state, r, Date.now()); commit(); toast('Ce rappel ne sonnera pas', undoTo(before)); },

@@ -62,9 +62,9 @@ function notifications(notif, hint) {
     + group('Autres moyens', link('ics', 'Ajouter mes rappels au Calendrier') + (notif === 'default' ? link('notify', 'Activer la pastille') : '') + badge(), `La pastille compte ce qu'il te reste à faire aujourd'hui. ${hint}`);
   const [next] = upcoming(), when = next && `${next.at < Date.now() + 86400000 && L.dayKey(new Date(next.at)) === app.today ? '' : `${L.dayLabel(L.dayKey(new Date(next.at)), app.today)}, `}${next.time}`;
   return (pushProblem() ? '<p class="hint warn push-warn" role="alert">Les derniers rappels ne sont pas partis. Touche « Liaison » pour savoir pourquoi.</p>' : '')
-    + group('Mes notifications', link('push-in', 'Reçues', inbox().length || 'Aucune') + link('push-next', 'À venir', when || 'Aucune'))
+    + group('Mes notifications', link('push-in', 'À traiter', inbox().length || 'Aucune') + link('push-next', 'À venir', when || 'Aucune'))
     + group('Me prévenir pour', show('push:routines', 'Routines') + show('push:tasks', 'Tâches avec une heure') + show('push:events', 'Rendez-vous') + (state.hide['push:events'] ? '' : stepper('pushBefore', 'Délai', state.pushBefore ? `${state.pushBefore} min avant` : "À l'heure", 5)) + show('push:birthdays', 'Anniversaires, à 9 h') + show('push:water', 'Boire, si je suis en retard') + show('push:morning', 'Résumé du matin') + (state.hide['push:morning'] ? '' : stepper('morningAt', 'Heure du matin', L.morningTime(state, app.today).replace(':', ' h '), 15)) + (state.hide.evening ? '' : show('push:evening', `Bilan du soir, à ${state.eveningAt} h`)))
-    + group('Icône de Kairo', badge(), 'Elle compte les notifications reçues, et baisse quand tu les effaces ou les coches.')
+    + group('Icône de Kairo', badge(), 'Elle compte tes tâches du jour et les notifications reçues, et baisse quand tu les coches ou les effaces.')
     + group('Cloudflare', link('push', 'Liaison', 'Reliée'), 'Ouvre Kairo après un changement dans Proton, et au moins une fois toutes les deux semaines.');
 }
 async function checkVersion() {
