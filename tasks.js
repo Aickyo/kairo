@@ -6,10 +6,12 @@ import { row, head, round, barTop, hasLink, linked, linkChips } from './parts.js
 
 /* ---------- Lignes ---------- */
 
-function taskRow(t, { date = true, place = true } = {}) {
+// usual : la liste est pour aujourd'hui, seule une autre date (ou aucune) s'affiche.
+function taskRow(t, { date = true, place = true, usual = false } = {}) {
   if (edit?.id === t.id) return card();
-  const late = t.date && t.date < app.today && !t.doneOn, label = t.date ? esc(L.dayLabel(t.date, app.today)) : '';
-  return row({ ...t, kind: 'task', key: t.id, done: !!t.doneOn }, { sub: place ? esc(L.homeLabel(app.state, t.home)) : '', aside: date && label ? (late ? `<em>${label}</em>` : `${label}${t.time ? ` ${t.time}` : ''}`) : t.time });
+  const late = t.date && t.date < app.today && !t.doneOn, label = usual && t.date === app.today ? '' : t.date ? esc(L.dayLabel(t.date, app.today)) : usual && !t.doneOn ? 'Sans date' : '';
+  const home = app.state.projects.find(p => p.id === t.home)?.area ?? t.home;
+  return row({ ...t, kind: 'task', key: t.id, done: !!t.doneOn }, { style: tint(home), sub: place ? esc(L.homeLabel(app.state, t.home)) : '', aside: date && label ? (late ? `<em>${label}</em>` : `${label}${t.time ? ` ${t.time}` : ''}`) : t.time });
 }
 
 
@@ -29,8 +31,8 @@ function projectRow(p) {
 const visible = projects => projects.filter(p => !app.state.hide['done-projects'] || !L.projectStatus(app.state, p).complete);
 
 export function viewTasks() {
-  const p = app.state.projects.find(x => x.id === app.list);
-  return `<div class="narrow tasks" style="${tint(p ? p.area : app.list)}">${app.list ? viewList() : viewPlaces()}</div>`;
+  const id = app.list?.replace(/^done:/, ''), p = app.state.projects.find(x => x.id === id);
+  return `<div class="narrow tasks" style="${tint(p ? p.area : id)}">${app.list ? viewList() : viewPlaces()}</div>`;
 }
 
 /* ---------- Racine : recherche, quatre cartes, domaines ---------- */
@@ -83,18 +85,20 @@ function results(text) {
 // La page précédente : celle d'où l'on vient, sinon le domaine du projet, sinon la racine (null).
 export function backTarget() {
   const { state, list, trail } = app, from = trail.at(-1), all = [...state.areas, ...state.projects];
+  if (list.startsWith('done:')) return list.slice(5);
   if (from === null) return null;
   if (from && from !== list && (LISTS[from] || all.some(x => x.id === from))) return from;
   return state.projects.find(p => p.id === list)?.area || null;
 }
 
+// « done:maison » : les tâches terminées de ce domaine ou de ce projet, sur leur page.
 function viewList() {
-  const { state, today, list: id } = app;
+  const { state, today } = app, only = app.list.startsWith('done:') ? app.list.slice(5) : '', id = only ? 'done' : app.list;
   const smart = LISTS[id], project = state.projects.find(p => p.id === id), area = state.areas.find(a => a.id === id);
   const home = project ?? area, back = backTarget(), from = LISTS[back] ?? [...state.areas, ...state.projects].find(x => x.id === back)?.title ?? 'Tâches';
-  const tasks = L.tasksIn(state, id, today);
+  const tasks = L.tasksIn(state, id, today).filter(t => !only || t.home === only);
   const projects = area ? visible(state.projects.filter(p => p.area === id)) : [];
-  const closed = home ? state.tasks.filter(t => t.home === id && t.doneOn).sort((a, b) => b.doneOn.localeCompare(a.doneOn)) : [];
+  const closed = home ? state.tasks.filter(t => t.home === id && t.doneOn).length : 0;
   // home : la liste se réordonne au doigt.
   const ul = (rows, options, { section = '', home = null } = {}) => {
     const items = rows.map(t => taskRow(t, options));
@@ -105,10 +109,10 @@ function viewList() {
   // Les tâches faites, rangées par jour, du plus récent au plus ancien.
   const byDay = list => {
     const near = list.slice(0, room);
-    return [...new Set(near.map(t => t.doneOn))].map(d => `<h3>${esc(L.dayLabel(d, today))}</h3><ul class="list">${near.filter(t => t.doneOn === d).map(t => taskRow(t, { date: false, place: !home })).join('')}</ul>`).join('') + more(list.length);
+    return [...new Set(near.map(t => t.doneOn))].map(d => `<h3 class="past-day">${esc(L.dayLabel(d, today))}</h3><ul class="list tight">${near.filter(t => t.doneOn === d).map(t => taskRow(t, { date: false, place: !only })).join('')}</ul>`).join('') + more(list.length);
   };
   let body = '';
-  if (roomFor !== id) { roomFor = id; room = home ? 12 : 40; }
+  if (roomFor !== app.list) { roomFor = app.list; room = 40; }
   if (id === 'done') body = byDay(tasks);
   else if (id === 'all') {
     const link = (p, tag) => `<${tag} style="${tint(tag === 'h2' ? p.id : p.area)}" data-k="g-${esc(p.id)}"><button type="button" data-act="open" data-list="${esc(p.id)}">${tag === 'h2' ? mark(p) : ''}<span>${esc(p.title)}</span>${ICON.next}</button></${tag}>`;
@@ -116,14 +120,14 @@ function viewList() {
     const part = p => (own(p).length ? link(p, 'h3') + ul(own(p), { place: false }, { home: p.id }) : '');
     body = ul(tasks.filter(t => !t.home), { place: false }, { home: '' }) + state.areas.map(a => {
       const inside = state.projects.filter(p => p.area === a.id).map(part).join('');
-      return own(a).length || inside ? `<section class="group">${link(a, 'h2')}${ul(own(a), { place: false }, { home: a.id })}${inside}</section>` : '';
+      return own(a).length || inside ? `<section class="group">${link(a, 'h2')}${ul(own(a), { place: false, usual: L.isDaily(a) }, { home: a.id })}${inside}</section>` : '';
     }).join('') + state.projects.filter(p => !p.area).map(part).join('');
   } else if (project) {
     const sections = project.sections ?? [], known = new Set(sections.map(s => s.id));
     body = ul(tasks.filter(t => !known.has(t.section)), { place: false }, { home: id }) + sections.map(s => `<div class="section"><h3 data-k="s-${esc(s.id)}"><span>${esc(s.title)}</span>
         <button type="button" data-act="edit-section" data-section="${esc(s.id)}" aria-label="Options de ${esc(s.title)}">${ICON.more}</button></h3>
         ${ul(tasks.filter(t => t.section === s.id), { place: false }, { section: s.id, home: id })}</div>`).join('');
-  } else body = (id === 'today' && triable() ? `<button type="button" class="notice" data-act="tri-open"><span><b>Trier les ${triable()} tâches en retard</b></span>${ICON.next}</button>` : '') + ul(tasks, { place: !!smart, date: id !== 'today' || tasks.some(t => t.date < today) }, area ? { home: id } : {});
+  } else body = (id === 'today' && triable() ? `<button type="button" class="notice" data-act="tri-open"><span><b>Trier les ${triable()} tâches en retard</b></span>${ICON.next}</button>` : '') + ul(tasks, { place: !!smart, usual: id === 'today' || !!area && L.isDaily(area) }, area ? { home: id } : {});
 
   const icon = smart ? `<span class="tile-icon deck-${id}">${deckIcon(id)}</span>` : area ? mark(area) : ring(project, true), name = esc(smart ?? home.title);
   const heading = label => `<div class="strip-head" data-k="h-${label}"><h2>${label}</h2></div>`;
@@ -133,8 +137,8 @@ function viewList() {
     <h1 class="list-title">${icon}<span>${name}</span></h1>
     ${home?.note ? `<textarea id="place-note-${esc(id)}" class="place-note" data-place-note="${esc(id)}" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(home.note)}</textarea>` : ''}
     ${projects.length ? heading('Projets') : ''}${projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(id)}">${projects.map(projectRow).join('')}</ul>` : ''}
-    ${projects.length && (tasks.length || edit) ? heading('Tâches') : ''}${body}${empty ? `<p class="hollow">${hollow}</p>` : ''}
-    ${closed.length ? `<details class="closed" data-keep="terminees"><summary><i>${ICON.check}</i><b>Terminées</b><span>${closed.length}</span></summary>${byDay(closed)}</details>` : ''}`;
+    ${projects.length && (tasks.length || edit) ? heading('Tâches') : ''}${body}${!empty ? '' : closed ? `<p class="hollow all-done"><i>${ICON.check}</i>Tout est fait</p>` : `<p class="hollow">${hollow}</p>`}
+    ${closed ? `<button type="button" class="to-done" data-act="open" data-list="done:${esc(id)}">${closed} terminée${closed > 1 ? 's' : ''}${ICON.next}</button>` : ''}`;
 }
 
 /* ---------- La carte : créer ou modifier une tâche sur place ---------- */

@@ -61,7 +61,7 @@ function keepScreen() {
 app.render = function render() {
   const nav = navOf(app.tab);
   if (nav !== menu) morph($('#nav'), menu = nav);
-  $('#fab').hidden = app.tab !== 'tasks' || app.list === 'done' || editing();
+  $('#fab').hidden = app.tab !== 'tasks' || /^done(:|$)/.test(app.list) || editing();
 
   // On garde le focus clavier et les sections dépliées d'un rendu à l'autre.
   const focus = document.activeElement?.closest?.('#view [data-act]');
@@ -69,7 +69,7 @@ app.render = function render() {
   const typing = document.activeElement?.matches?.('#view input, #view textarea') ? document.activeElement : null;
   const levels = new Map([...document.querySelectorAll('#view [data-fill]')].map(x => [x.dataset.fill, x.style.getPropertyValue('--p')]));
   const opened = [...document.querySelectorAll('#view details[open]')].map(d => d.dataset.keep);
-  if (app.list && !L.SMART.includes(app.list) && ![...app.state.areas, ...app.state.projects].some(x => x.id === app.list)) app.list = null;
+  if (app.list && !L.SMART.includes(app.list) && ![...app.state.areas, ...app.state.projects].some(x => x.id === app.list.replace(/^done:/, ''))) app.list = null;
   const screen = `${app.tab}/${app.list}`, fresh = screen !== shown, before = fresh ? null : capture();
   shown = screen;
   if (fresh) unpick();

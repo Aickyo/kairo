@@ -184,17 +184,17 @@ summary::after { content: ""; display: inline-block; width: 6px; height: 6px; ma
 details[open] > summary::after { transform: translateY(3px) rotate(225deg); }
 summary { list-style: none; cursor: pointer; font-weight: 540; color: var(--soft); min-height: 44px; line-height: 44px; }
 summary span { font-weight: 400; margin-left: 6px; }
-/* Les tâches faites d'un domaine ou d'un projet : une ligne à ouvrir, puis un jour après l'autre. */
-.closed { margin: 26px 0 0; }
-.closed summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 14px; border-radius: 20px; background: #141417; }
-.closed summary i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--a, #6ea8ff) 22%, transparent); color: var(--a, #6ea8ff); }
-.closed summary svg { width: 13px; height: 13px; stroke-width: 3; }
-.closed summary b { flex: 1; font-weight: 600; color: var(--text); }
-.closed summary::after { margin: 0 4px 3px 0; }
-.tasks .closed h3 { display: block; margin: 16px 12px 2px; border: 0; font-size: 14px; font-weight: 600; color: var(--soft); }
-.closed h3::first-letter { text-transform: uppercase; }
-.closed .row-body { min-height: 44px; }
-.closed .check { height: 44px; }
+/* Les tâches faites d'un domaine ou d'un projet : une petite ligne en bas de l'écran, ou à la fin d'une longue liste. */
+.tasks:has(> .to-done) { min-height: calc(100dvh - var(--safe-t) - var(--safe-b) - 132px); padding-bottom: 60px; }
+.to-done { position: absolute; left: 50%; bottom: 0; translate: -50% 0; min-height: 44px; padding: 0 14px; display: flex; align-items: center; gap: 3px; color: var(--soft); font-size: 15px; white-space: nowrap; }
+.to-done svg { width: 16px; height: 16px; }
+.hollow.all-done { padding-top: 21dvh; color: var(--text); font-size: 18px; font-weight: 600; }
+.all-done i { width: 44px; height: 44px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--a, #6ea8ff) 20%, transparent); color: var(--a, #6ea8ff); }
+.all-done svg { width: 22px; height: 22px; stroke-width: 2.6; }
+.tasks .past-day { display: block; margin: 16px 4px 0; padding: 0; border: 0; font-size: 14px; color: var(--soft); }
+.past-day::first-letter { text-transform: uppercase; }
+.tight .check { height: 40px; }
+.tight .row-body { min-height: 40px; padding-top: 2px; padding-bottom: 2px; }
 
 /* Calendrier */
 .cal { position: fixed; inset: 0 0 calc(var(--nav-b) + 76px); padding-top: calc(var(--safe-t) + 20px); display: flex; flex-direction: column; overflow: hidden auto; scrollbar-width: none; }
@@ -485,8 +485,9 @@ summary span { font-weight: 400; margin-left: 6px; }
 .section h3 button:last-child { margin-right: -10px; }
 .tasks h3 svg { width: 18px; height: 18px; }
 .tasks .row b { font-weight: 480; }
-.check.task.on span { background: #3b82f6; border-color: #3b82f6; }
+.check.task.on span { background: var(--a, #3b82f6); border-color: var(--a, #3b82f6); }
 .check.task.on svg { color: #fff; animation: pop .25s; }
+.tasks .check.task.on svg { color: #000; }
 .row.done .check.task.on svg { animation: none; }
 .settling { border-radius: 12px; }
 .settling .row-in { background: #17171c; border-radius: 12px; }

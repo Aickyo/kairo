@@ -123,9 +123,9 @@ export function placeAvatar() {
   if (!avatar) return void load();
   if (!stage.contains(avatar.canvas)) stage.prepend(avatar.canvas);
   stage.style.setProperty('--drop', `${Math.round(avatar.drop() * .8)}px`); // les bulles le suivent
-  // L'anneau suit la mesure regardée : l'eau, la nuit, sinon les pas. Le poids n'a pas d'objectif, il se vide.
-  const night = app.state.nights[app.today];
-  avatar.set({ weights: 0, nights: night ? L.asleep(night) / app.state.sleepGoal : 0, water: water() / app.state.waterGoal }[current()] ?? (app.state.steps[app.today] ?? 0) / app.state.stepGoal);
+  // L'anneau suit la mesure et le jour regardés : l'eau, la nuit, sinon les pas. Le poids n'a pas d'objectif, il se vide.
+  const { state } = app, day = dayShown(), night = state.nights[day];
+  avatar.set({ weights: 0, nights: night ? L.asleep(night) / state.sleepGoal : 0, water: (state.water[day] ?? 0) / state.waterGoal }[current()] ?? (state.steps[day] ?? 0) / state.stepGoal);
   avatar.start();
 }
 // Fond (centre, bord) et lumières (principale, contour) selon le moment de la journée.
