@@ -10,7 +10,7 @@ import { viewSettings, upcoming } from './settings.js';
 import { refreshWeather } from './weather.js';
 import { refreshTrains, turnBoard, holdBoard, setWay, way } from './train.js';
 import { SHEET_ACTIONS, openMorning, openEvening, openTap, addHere, editItem, openWelcome, openFind, refreshSheet, moveTo, skipKeys, openPlace } from './sheets.js';
-import { viewHealth, placeAvatar, retryAvatar, warmAvatar, choose, current, unpick, light, waiting } from './health.js';
+import { viewHealth, placeAvatar, retryAvatar, warmAvatar, choose, current, unpick, showDay, light, waiting } from './health.js';
 import { createHero } from './hero.js';
 import { THEMES, createFlurry } from './feast.js';
 import { initGestures, holdLists, busy as gesturing } from './gestures.js';
@@ -186,6 +186,8 @@ const ACTIONS = {
   back: () => go(() => { app.list = backTarget(); app.trail.pop(); }, -1),
   'train-way': () => { setWay(way() === 'paris' ? 'mitry' : 'paris'); app.render(); },
   'train-retry': () => syncTrains(true),
+  'health-day': el => { showDay(el.dataset.day); app.render(); },
+  'health-now': () => { showDay(null); app.render(); },
   'health-pick': el => { choose(current() === el.dataset.m ? null : el.dataset.m); app.render(); },
   'avatar-retry': retryAvatar,
   add: () => (app.tab === 'tasks' ? openMenu() : addHere()),

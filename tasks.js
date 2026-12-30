@@ -2,7 +2,7 @@
 import { triable } from './tri.js';
 import * as L from './logic.js';
 import { app, $, esc, save, commit, toast, snapshot, undoTo, ICON, LISTS, NO_LIST } from './store.js';
-import { row, head, round, fold, barTop, hasLink, linked, linkChips } from './parts.js';
+import { row, head, round, barTop, hasLink, linked, linkChips } from './parts.js';
 
 /* ---------- Lignes ---------- */
 
@@ -94,7 +94,7 @@ function viewList() {
   const home = project ?? area, back = backTarget(), from = LISTS[back] ?? [...state.areas, ...state.projects].find(x => x.id === back)?.title ?? 'Tâches';
   const tasks = L.tasksIn(state, id, today);
   const projects = area ? visible(state.projects.filter(p => p.area === id)) : [];
-  const closed = home ? state.tasks.filter(t => t.home === id && t.doneOn).sort((a, b) => b.doneOn.localeCompare(a.doneOn)).slice(0, 100) : [];
+  const closed = home ? state.tasks.filter(t => t.home === id && t.doneOn).sort((a, b) => b.doneOn.localeCompare(a.doneOn)) : [];
   // home : la liste se réordonne au doigt.
   const ul = (rows, options, { section = '', home = null } = {}) => {
     const items = rows.map(t => taskRow(t, options));
@@ -102,12 +102,15 @@ function viewList() {
     return items.length || home !== null ? `<ul class="list"${home !== null ? ` data-sort="task" data-home="${esc(home)}"${project ? ` data-section="${esc(section)}"` : ''}` : ''}>${items.join('')}</ul>` : '';
   };
 
+  // Les tâches faites, rangées par jour, du plus récent au plus ancien.
+  const byDay = list => {
+    const near = list.slice(0, room);
+    return [...new Set(near.map(t => t.doneOn))].map(d => `<h3>${esc(L.dayLabel(d, today))}</h3><ul class="list">${near.filter(t => t.doneOn === d).map(t => taskRow(t, { date: false, place: !home })).join('')}</ul>`).join('') + more(list.length);
+  };
   let body = '';
-  if (roomFor !== id) { roomFor = id; room = 40; }
-  if (id === 'done') {
-    const near = tasks.slice(0, room), days = [...new Set(near.map(t => t.doneOn))];
-    body = days.map(d => `<h3>${esc(L.dayLabel(d, today))}</h3><ul class="list">${near.filter(t => t.doneOn === d).map(t => taskRow(t, { date: false })).join('')}</ul>`).join('') + more(tasks.length);
-  } else if (id === 'all') {
+  if (roomFor !== id) { roomFor = id; room = home ? 12 : 40; }
+  if (id === 'done') body = byDay(tasks);
+  else if (id === 'all') {
     const link = (p, tag) => `<${tag} style="${tint(tag === 'h2' ? p.id : p.area)}" data-k="g-${esc(p.id)}"><button type="button" data-act="open" data-list="${esc(p.id)}">${tag === 'h2' ? mark(p) : ''}<span>${esc(p.title)}</span>${ICON.next}</button></${tag}>`;
     const own = p => tasks.filter(t => t.home === p.id);
     const part = p => (own(p).length ? link(p, 'h3') + ul(own(p), { place: false }, { home: p.id }) : '');
@@ -131,7 +134,7 @@ function viewList() {
     ${home?.note ? `<textarea id="place-note-${esc(id)}" class="place-note" data-place-note="${esc(id)}" rows="1" placeholder="Notes" aria-label="Notes" maxlength="5000">${esc(home.note)}</textarea>` : ''}
     ${projects.length ? heading('Projets') : ''}${projects.length ? `<ul class="projects" data-sort="project" data-area="${esc(id)}">${projects.map(projectRow).join('')}</ul>` : ''}
     ${projects.length && (tasks.length || edit) ? heading('Tâches') : ''}${body}${empty ? `<p class="hollow">${hollow}</p>` : ''}
-    ${closed.length ? fold('terminees', 'Terminées', closed.length, closed.slice(0, room).map(t => taskRow(t, { place: false })).join('') + more(closed.length)) : ''}`;
+    ${closed.length ? `<details class="closed" data-keep="terminees"><summary><i>${ICON.check}</i><b>Terminées</b><span>${closed.length}</span></summary>${byDay(closed)}</details>` : ''}`;
 }
 
 /* ---------- La carte : créer ou modifier une tâche sur place ---------- */

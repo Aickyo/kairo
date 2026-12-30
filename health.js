@@ -14,13 +14,16 @@ export const changeLabel = ({ since, by }) => `${by > 0 ? '+' : by < 0 ? '−' :
 const MEASURES = { nights: ['Sommeil', 'moon', '#ffd27a', 7], steps: ['Pas', 'footsteps', '#7df0d0', 7], weights: ['Poids', 'scale', '#ff8fc4', 30], water: ['Eau', 'drop', '#5cbcff', 7], walks: ['Distance', 'pin', '#b98cff', 7] };
 const valuesOf = m => (m === 'nights' ? L.sleeps(app.state) : app.state[m]);
 const water = () => app.state.water[app.today] ?? 0;
-let picked = null, shown = null, tall = 0; // rien de choisi à l'arrivée ; shown et tall : mesure et hauteur du rendu précédent
+let picked = null, seen = null, shown = null, tall = 0; // rien de choisi à l'arrivée ; seen : le jour touché dans la semaine ; shown et tall : mesure et hauteur du rendu précédent
 // La distance n'apparaît qu'une fois lue ; chaque mesure se masque dans les réglages.
 const visible = () => Object.keys(MEASURES).filter(m => !app.state.hide[`health:${m}`] && (m !== 'walks' || Object.keys(app.state.walks).length));
 export const current = () => (visible().includes(picked) ? picked : null);
-export const choose = m => { picked = m; };
+export const choose = m => { picked = m; seen = null; };
+// Le jour affiché en grand : aujourd'hui, ou l'un des six précédents.
+export const dayShown = () => (seen && seen < app.today && seen >= L.addDays(app.today, -6) ? seen : app.today);
+export const showDay = day => { seen = day === dayShown() ? null : day; };
 // En revenant sur l'onglet, on repart du bonhomme seul.
-export const unpick = () => { picked = waiting() ? 'steps' : null; shown = null; tall = 0; };
+export const unpick = () => { picked = waiting() ? 'steps' : null; seen = null; shown = null; tall = 0; };
 // Raccourci lancé depuis Kairo : pendant dix minutes, on attend son relevé, même si l'iPhone a fermé Kairo entre-temps.
 const WAIT = 'kairo:wait';
 const setWait = on => { try { if (on) localStorage.setItem(WAIT, Date.now()); else localStorage.removeItem(WAIT); } catch { /* stockage indisponible */ } };
@@ -51,11 +54,11 @@ export function spark(m) {
   const low = Math.min(...points.map(p => p.y)), high = Math.max(...points.map(p => p.y));
   return `<svg class="spark" viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true" style="--c:${color}"><path vector-effect="non-scaling-stroke" d="M${points.map(p => `${(4 + p.x * 292).toFixed(1)} ${high === low ? 22 : (39 - (p.y - low) / (high - low) * 34).toFixed(1)}`).join('L')}"/></svg>`;
 }
-// Sept jours en barres : pleine couleur quand l'objectif est atteint.
+const say = (m, n) => (n === undefined ? 'pas de mesure' : m === 'nights' ? L.duration(n) : m === 'walks' ? `${decimal(n)} km` : m === 'water' ? `${count(n)} ml` : `${count(n)} pas`);
+// Sept jours en barres, à toucher : pleine couleur quand l'objectif est atteint.
 function week(m, goal) {
-  const values = valuesOf(m), { days } = L.stats(values, app.today), top = Math.max(goal, ...days.map(d => values[d] ?? 0)) || 1;
-  const say = n => (n === undefined ? 'pas de mesure' : m === 'nights' ? L.duration(n) : m === 'walks' ? `${decimal(n)} km` : m === 'water' ? `${count(n)} ml` : `${count(n)} pas`);
-  return `<div class="step-bars week" role="img" aria-label="${days.map(d => `${L.dayLabel(d, app.today)} : ${say(values[d])}`).join(', ')}" style="--c:${MEASURES[m][2]};--goal:${goal / top * 100}%">${days.map(d => `<div class="${(values[d] ?? 0) >= goal ? 'won' : ''}${d === app.today ? ' now' : ''}"><p${goal ? '' : ' class="free"'}><i style="height:${(values[d] ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)][0].toUpperCase()}</span></div>`).join('')}</div>`;
+  const values = valuesOf(m), { days } = L.stats(values, app.today), top = Math.max(goal, ...days.map(d => values[d] ?? 0)) || 1, on = dayShown();
+  return `<div class="step-bars week" role="group" aria-label="7 derniers jours" style="--c:${MEASURES[m][2]};--goal:${goal / top * 100}%">${days.map(d => `<button type="button" data-act="health-day" data-day="${d}" aria-pressed="${d === on}" aria-label="${L.dayLabel(d, app.today)} : ${say(m, values[d])}" class="${(values[d] ?? 0) >= goal ? 'won' : ''}"><p${goal ? '' : ' class="free"'}><i style="height:${(values[d] ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)][0].toUpperCase()}</span></button>`).join('')}</div>`;
 }
 // Trois chiffres utiles par mesure.
 function facts(m) {
@@ -78,6 +81,12 @@ const factsRow = m => `<dl class="facts">${facts(m).map(([name, value]) => `<div
 function details(m) {
   const { steps, stepGoal, stepsAt, walks } = app.state, n = steps[app.today], last = L.lastWeight(app.state, app.today);
   if (m === 'weights') return { value: last ? `${kilos(last.kg)} kg` : '–', text: last ? `Pesée : ${L.dayLabel(last.day, app.today).toLowerCase()}` : 'Note ta première pesée' };
+  const day = dayShown();
+  if (day !== app.today) {
+    const v = valuesOf(m)[day], goal = { nights: app.state.sleepGoal, steps: stepGoal, water: app.state.waterGoal, walks: app.state.walkGoal }[m], { bed, up } = app.state.nights[day] ?? {};
+    const text = v === undefined ? 'pas de mesure' : m === 'nights' ? `de ${bed} à ${up}` : goal && v >= goal ? 'objectif atteint' : goal ? `sur ${say(m, goal)}` : 'à pied';
+    return { value: v === undefined ? '–' : m === 'steps' ? count(v) : say(m, v), text: `${L.dayLabel(day, app.today)} · ${text}` };
+  }
   const night = app.state.nights[app.today];
   if (m === 'nights') return { value: night ? L.duration(L.asleep(night)) : '–', text: night ? `De ${night.bed} à ${night.up}` : 'Nuit pas encore notée' };
   if (m === 'water') return { value: `${count(water())} ml`, text: water() >= app.state.waterGoal ? 'Objectif atteint' : `sur ${count(app.state.waterGoal)} ml` };
@@ -94,11 +103,13 @@ export function viewHealth() {
   const note = failed ? `<div class="stage-note"><p>Ton bonhomme n'a pas pu se charger.</p>${button('avatar-retry', 'Réessayer')}</div>` : avatar ? '' : '<div class="stage-note"><p>Ton bonhomme arrive…</p></div>';
   // Les pas : une seule commande. Discrète une fois le raccourci prêt, elle devient « Ajouter mes pas » au retour du raccourci.
   const wait = m === 'steps' && waiting(), first = m === 'steps' && !stepsAt && !wait;
-  const actions = m === 'nights' ? button('night', app.state.nights[app.today] ? 'Modifier ma nuit' : 'Noter ma nuit', true) : m === 'weights' ? button('weight', 'Noter mon poids', true) : m === 'water' ? drinks() : wait ? button('steps-paste', 'Ajouter mes pas', true) : first ? button('steps-guide', 'Préparer', true) + button('steps-update', 'Lire mes pas') : '';
-  const foot = m === 'steps' && !wait && !first ? `<button type="button" class="update" data-act="steps-update" aria-label="Mettre à jour mes pas. ${readLine()}">${ICON.sync}<b>Mettre à jour</b>${readWhen()}</button>` : wait ? 'Touche ce bouton, puis « Coller » si ton iPhone le demande' : m === 'steps' || m === 'walks' ? readLine() : visible().length ? '' : 'Choisis tes mesures dans les réglages.';
+  // Un jour passé est affiché : rien à ajouter, seulement revenir.
+  const past = m && m !== 'weights' && !wait && dayShown() !== app.today, back = `<button type="button" class="update" data-act="health-now">${ICON.undo}<b>Revenir à aujourd'hui</b></button>`;
+  const actions = past ? (m === 'nights' || m === 'water' ? button('health-now', "Revenir à aujourd'hui") : '') : m === 'nights' ? button('night', app.state.nights[app.today] ? 'Modifier ma nuit' : 'Noter ma nuit', true) : m === 'weights' ? button('weight', 'Noter mon poids', true) : m === 'water' ? drinks() : wait ? button('steps-paste', 'Ajouter mes pas', true) : first ? button('steps-guide', 'Préparer', true) + button('steps-update', 'Lire mes pas') : '';
+  const foot = past ? (actions ? '' : back) : m === 'steps' && !wait && !first ? `<button type="button" class="update" data-act="steps-update" aria-label="Mettre à jour mes pas. ${readLine()}">${ICON.sync}<b>Mettre à jour</b>${readWhen()}</button>` : wait ? 'Touche ce bouton, puis « Coller » si ton iPhone le demande' : m === 'steps' || m === 'walks' ? readLine() : visible().length ? '' : 'Choisis tes mesures dans les réglages.';
   return `<div class="narrow steps-page${turn}${m ? ' picked' : ''}">${head('', 'Santé')}
     <div class="stage">${note}${visible().map(bubble).join('')}</div>
-    ${m ? `<div class="measure"><button type="button" class="steps-now" data-act="health-more" aria-label="${MEASURES[m][0]} : ${d.value === '–' ? 'pas encore de mesure' : d.value}, ${d.text}. Voir le détail"><b${m === 'steps' ? ' id="steps-count"' : ''}>${d.value}</b><span>${d.text}</span></button>
+    ${m ? `<div class="measure"><button type="button" class="steps-now" data-act="health-more" aria-label="${MEASURES[m][0]} : ${d.value === '–' ? 'pas encore de mesure' : d.value}, ${d.text}. Voir le détail"><b${m === 'steps' && dayShown() === app.today ? ' id="steps-count"' : ''}>${d.value}</b><span>${d.text}</span></button>
     ${m === 'weights' ? spark(m) : week(m, { nights: app.state.sleepGoal, steps: app.state.stepGoal, water: app.state.waterGoal, walks: app.state.walkGoal }[m])}${factsRow(m)}</div>` : ''}${actions ? `<div class="steps-do">${actions}</div>` : ''}
     <div class="hint">${foot}</div></div>`;
 }
@@ -172,7 +183,7 @@ export function takeSteps(text) {
   const { days, walks, why } = L.readSteps(text, app.today), before = app.state.steps[app.today] ?? 0;
   if (why) return why;
   setWait(false);
-  if (['weights', 'water', 'nights'].includes(current())) choose('steps');
+  choose(['weights', 'water', 'nights'].includes(current()) ? 'steps' : current());
   L.keepSteps(app.state, { days, walks }, app.today, Date.now());
   commit();
   const now = app.state.steps[app.today];

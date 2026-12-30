@@ -184,6 +184,17 @@ summary::after { content: ""; display: inline-block; width: 6px; height: 6px; ma
 details[open] > summary::after { transform: translateY(3px) rotate(225deg); }
 summary { list-style: none; cursor: pointer; font-weight: 540; color: var(--soft); min-height: 44px; line-height: 44px; }
 summary span { font-weight: 400; margin-left: 6px; }
+/* Les tâches faites d'un domaine ou d'un projet : une ligne à ouvrir, puis un jour après l'autre. */
+.closed { margin: 26px 0 0; }
+.closed summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 14px; border-radius: 20px; background: #141417; }
+.closed summary i { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--a, #6ea8ff) 22%, transparent); color: var(--a, #6ea8ff); }
+.closed summary svg { width: 13px; height: 13px; stroke-width: 3; }
+.closed summary b { flex: 1; font-weight: 600; color: var(--text); }
+.closed summary::after { margin: 0 4px 3px 0; }
+.tasks .closed h3 { display: block; margin: 16px 12px 2px; border: 0; font-size: 14px; font-weight: 600; color: var(--soft); }
+.closed h3::first-letter { text-transform: uppercase; }
+.closed .row-body { min-height: 44px; }
+.closed .check { height: 44px; }
 
 /* Calendrier */
 .cal { position: fixed; inset: 0 0 calc(var(--nav-b) + 76px); padding-top: calc(var(--safe-t) + 20px); display: flex; flex-direction: column; overflow: hidden auto; scrollbar-width: none; }
@@ -681,7 +692,7 @@ dialog .set-box .round { background: #2a2a2f; }
 .steps-now span { display: block; margin-top: 6px; color: var(--soft); font-size: 15px; }
 .week { margin: 10px 4px 0; }
 .step-bars.week p { height: 58px; }
-.step-bars.week > div { gap: 4px; }
+.step-bars.week > button { gap: 4px; }
 .step-bars.week i { max-width: 22px; border-radius: 7px; background: color-mix(in srgb, var(--c) 38%, #17171d); }
 .step-bars.week .won i { background: var(--c); }
 .step-bars .free::before { display: none; }
@@ -699,7 +710,7 @@ dialog .set-box .round { background: #2a2a2f; }
 .steps-do { display: flex; gap: 8px; margin: 14px 0 10px; }
 .steps-do .quiet { flex: 1; min-height: 48px; padding: 0 10px; }
 .step-bars { position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; text-align: center; }
-.step-bars > div { display: grid; gap: 6px; justify-items: center; color: var(--faint); font-size: 13px; }
+.step-bars > button { display: grid; gap: 6px; justify-items: center; color: var(--faint); font-size: 13px; }
 .step-bars small { font-size: 12px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; color: var(--soft); }
 .step-bars p { position: relative; width: 100%; height: 120px; display: flex; align-items: flex-end; justify-content: center; }
 .step-bars p::before { content: ''; position: absolute; left: -3px; right: -3px; bottom: var(--goal); border-top: 1px dashed #5a5a66; }
@@ -707,6 +718,11 @@ dialog .set-box .round { background: #2a2a2f; }
 .step-bars.walk i { background: #b98cff; } .step-bars.walk p::before { display: none; }
 .step-bars .won i { background: linear-gradient(#7df0d0, #6ea8ff); }
 .step-bars .now, .step-bars .now small { color: #fff; font-weight: 620; }
+.step-bars > button { padding: 6px 0 4px; border-radius: 12px; }
+.step-bars [aria-pressed=true] { background: #ffffff14; color: #fff; font-weight: 620; }
+.week-nav { display: flex; align-items: center; justify-content: space-between; margin: 0 0 6px; }
+.week-nav b { font-weight: 560; color: var(--soft); }
+.week-nav :disabled { opacity: .25; }
 
 /* Feuille */
 dialog { position: fixed; inset: auto 0 var(--kb, 0px); width: 100%; max-width: 560px; max-height: min(92dvh, calc(var(--seen, 100dvh) - var(--safe-t) - 10px)); margin: 0 auto; border: 1px solid #2a2a2f; border-bottom: 0; border-radius: 28px 28px 0 0; background: #111114; color: var(--text); padding: 18px 18px calc(var(--safe-b) + 20px); overflow: hidden auto; overscroll-behavior: contain; }

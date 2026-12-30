@@ -536,16 +536,20 @@ function openWater() {
 /* ---------- Santé ---------- */
 
 const walkSheet = () => S.current() === 'walks';
+let stepDay = null, stepWeek = 0; // le jour touché, et de combien de semaines on a reculé
+const DAY_SHORT = day => L.dayLabel(day, app.today).replace(/^\S+\. /, '').toLowerCase();
 function openSteps() {
   const { state, today } = app, walk = walkSheet(), values = walk ? state.walks : state.steps, show = walk ? S.decimal : S.count;
-  const days = Array.from({ length: 7 }, (_, i) => L.addDays(today, i - 6)), known = days.filter(d => values[d] !== undefined);
+  const end = L.addDays(today, -7 * stepWeek), days = Array.from({ length: 7 }, (_, i) => L.addDays(end, i - 6)), known = days.filter(d => values[d] !== undefined);
+  const older = Object.keys(values).some(d => d < days[0]), on = days.includes(stepDay) ? stepDay : null, unit = walk ? 'km' : 'pas', n = values[on];
   // La journée en cours fausserait la moyenne.
   const past = known.filter(d => d !== today), sum = past.reduce((n, d) => n + values[d], 0) / past.length, mean = past.length ? (walk ? sum : Math.round(sum)) : null;
   const top = Math.max(walk ? .1 : state.stepGoal, ...known.map(d => values[d]));
-  openSheet(`<div class="sheet-body">${sheetHead('7 derniers jours')}
-    <div class="lead">${mean === null ? '<p>Tes jours apparaîtront après ton premier relevé.</p>' : `<strong class="huge">${show(mean)}</strong><p>${walk ? 'km' : 'pas'} par jour en moyenne, sans compter aujourd'hui</p>`}</div>
-    <div class="step-bars${walk ? ' walk' : ''}" role="img" aria-label="${days.map(d => `${L.dayLabel(d, today)} : ${values[d] === undefined ? 'pas de relevé' : `${show(values[d])} ${walk ? 'km' : 'pas'}`}`).join(', ')}" style="--goal:${state.stepGoal / top * 100}%">
-      ${days.map(d => { const n = values[d]; return `<div class="${!walk && n >= state.stepGoal ? 'won' : ''}${d === today ? ' now' : ''}"><small>${n === undefined ? '–' : show(n)}</small><p><i style="height:${(n ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)].slice(0, 3)}</span></div>`; }).join('')}</div>
+  openSheet(`<div class="sheet-body">${sheetHead(walk ? 'Distance' : 'Pas')}
+    <div class="lead">${on ? `<strong class="huge">${n === undefined ? '–' : show(n)}</strong><p>${n === undefined ? 'Pas de relevé' : unit} · ${L.dayLabel(on, today).toLowerCase()}</p>` : mean === null ? `<p>${older || stepWeek ? 'Pas de relevé cette semaine-là.' : 'Tes jours apparaîtront après ton premier relevé.'}</p>` : `<strong class="huge">${show(mean)}</strong><p>${unit} par jour en moyenne${stepWeek ? '' : ", sans compter aujourd'hui"}</p>`}</div>
+    <div class="week-nav"><button type="button" class="round" data-act="step-week" data-by="1" aria-label="Semaine précédente"${older ? '' : ' disabled'}>${ICON.prev}</button><b>${stepWeek ? `${DAY_SHORT(days[0])} – ${DAY_SHORT(end)}` : '7 derniers jours'}</b><button type="button" class="round" data-act="step-week" data-by="-1" aria-label="Semaine suivante"${stepWeek ? '' : ' disabled'}>${ICON.next}</button></div>
+    <div class="step-bars${walk ? ' walk' : ''}" role="group" aria-label="Jour par jour" style="--goal:${state.stepGoal / top * 100}%">
+      ${days.map(d => { const n = values[d]; return `<button type="button" data-act="step-day" data-day="${d}" aria-pressed="${d === on}" aria-label="${L.dayLabel(d, today)} : ${n === undefined ? 'pas de relevé' : `${show(n)} ${unit}`}" class="${!walk && n >= state.stepGoal ? 'won' : ''}${d === today ? ' now' : ''}"><small>${n === undefined ? '–' : show(n)}</small><p><i style="height:${(n ?? 0) / top * 100}%"></i></p><span>${L.DAYS[L.weekday(d)].slice(0, 3)}</span></button>`; }).join('')}</div>
     <div class="set-box">${walk ? stepper('walkGoal', 'Objectif par jour', state.walkGoal ? `${state.walkGoal} km` : 'Aucun', 1) : stepper('stepGoal', 'Objectif par jour', S.count(state.stepGoal), 500)}<button type="button" class="set-row" data-act="steps-guide"><span>Raccourci de l'iPhone</span>${ICON.next}</button></div></div>`, openSteps);
 }
 function openWeight() {
@@ -889,7 +893,9 @@ export const SHEET_ACTIONS = {
     toast(`Aperçu : ${THEMES[app.feast].name}`, () => { app.feast = ''; app.render(); });
   },
   display: openDisplay, calendars: openCalendars,
-  'health-more': () => ({ nights: openNight, weights: openWeight, water: openWater }[S.current()] ?? openSteps)(), night: openNight, 'night-drop': el => dropNight(el.dataset.day), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
+  'health-more': () => ({ nights: openNight, weights: openWeight, water: openWater }[S.current()] ?? (() => { const d = S.dayShown(); stepDay = d === app.today ? null : d; stepWeek = 0; openSteps(); }))(),
+  'step-day': el => { stepDay = stepDay === el.dataset.day ? null : el.dataset.day; openSteps(); }, 'step-week': el => { stepWeek = Math.max(0, stepWeek + Number(el.dataset.by)); stepDay = null; openSteps(); },
+  night: openNight, 'night-drop': el => dropNight(el.dataset.day), weight: openWeight, 'weight-by': el => weightBy(Number(el.dataset.by)), 'weight-drop': el => dropWeight(el.dataset.day),
   'steps-guide': openStepsGuide, 'steps-paste': pasteSteps, 'steps-update': () => (/iPhone|iPad/.test(navigator.userAgent) ? S.runShortcut() : pasteSteps()),
   water: openWater, weather: openWeather, trains: openTrains, trip: () => openTrip(), ...SHOP_ACTIONS(() => openSheet(shopView(sheetHead), paintShop)), ...TRIP_ACTIONS(() => openTrip(false)), 'train-key': () => openTrainKey(), 'train-forget': () => { T.setKey(''); sheet.close(); app.render(); toast('Clé retirée'); }, city: () => { cities = []; openCity(); }, locate,
   'city-pick': el => setPlace(cities[el.dataset.i]),
