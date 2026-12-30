@@ -62,9 +62,9 @@ export function viewRoutines() {
         ${stats.map(s => `<div><i style="--p:${s.total ? Math.max(6, s.done / s.total * 100) : 6}%"></i><span>${L.DAYS[L.weekday(s.day)][0].toUpperCase()}</span></div>`).join('')}</div></div>
         ${L.weekReview(state, L.weekEnd(today)).total ? '<button type="button" class="quiet wide" data-act="review-week">Voir le bilan de la semaine</button>' : ''}</section>` : ''}
       ${active.length ? `<ul class="routines">${active.map(r => {
-        const n = L.streak(state, r, today);
+        const n = L.streak(state, r, today), off = L.isOff(r);
         const days = week.map(day => { const d = L.routineDay(state, r, day), all = d && d.done === d.total; return `<span class="${d ? all ? 'on' : '' : 'off'}${day === today ? ' now' : ''}"><i style="--p:${d ? Math.round(d.done / d.total * 100) : 0}%">${all ? ICON.check : ''}</i>${L.DAYS[L.weekday(day)][0].toUpperCase()}</span>`; }).join('');
-        return `<li class="card" data-k="r-${esc(r.id)}"><button type="button" data-act="edit" data-kind="routine" data-id="${esc(r.id)}"><span class="routine-top"><span class="row-text"><b>${esc(r.title)}</b><small>${esc(L.scheduleLabel(L.currentVersion(r)))}</small></span>
+        return `<li class="card${off ? ' off' : ''}" data-k="r-${esc(r.id)}"><button type="button" data-act="edit" data-kind="routine" data-id="${esc(r.id)}"><span class="routine-top"><span class="row-text"><b>${esc(r.title)}</b><small>${off ? 'Désactivée' : esc(L.scheduleLabel(L.currentVersion(r)))}</small></span>
           ${n > 1 ? `<span class="run"><b>${n}</b> jours de suite</span>` : ''}</span><span class="days7" aria-hidden="true">${days}</span></button></li>`;
       }).join('')}</ul>` : `<section class="card"><h2>Installe une habitude</h2><p class="empty">Une routine revient d'elle-même les jours choisis, à une ou plusieurs heures.</p>
         <button type="button" class="pill" data-act="add">Nouvelle routine<i>${ICON.plus}</i></button></section>`}

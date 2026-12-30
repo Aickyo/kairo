@@ -47,6 +47,7 @@ export function changes(old, now, today) {
   const plan = r => r.versions.at(-1), hours = r => plan(r).slots.map(s => s.time || 'sans heure').sort().join(', ');
   group('Routines', compare(old.routines, now.routines, (o, r) => [
     !o.end && r.end ? 'arrêtée' : o.end && !r.end ? 'reprise' : '',
+    L.isOff(o) === L.isOff(r) ? '' : L.isOff(r) ? 'désactivée' : 'réactivée',
     hours(o) !== hours(r) ? `heures : ${hours(o) || 'aucune'} → ${hours(r) || 'aucune'}` : '',
     same([...plan(o).days].sort(), [...plan(r).days].sort()) ? '' : `jours : ${days(plan(r).days)}`,
     o.note !== r.note ? 'note modifiée' : '',

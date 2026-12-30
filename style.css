@@ -359,6 +359,7 @@ summary span { font-weight: 400; margin-left: 6px; }
 .pages::-webkit-scrollbar { display: none; }
 .page { flex: 0 0 100%; min-width: 0; scroll-snap-align: start; scroll-snap-stop: always; padding: 6px 82px 0 22px; display: flex; flex-direction: column; align-items: flex-start; text-align: left; text-shadow: 0 1px 12px #0006; }
 .page-when { font-size: 16px; font-weight: 560; }
+.page.up .page-when { padding: 5px 12px; border-radius: 99px; background: #fff; color: #0b0b14; font-weight: 640; text-shadow: none; font-variant-numeric: tabular-nums; }
 .page strong { max-width: 100%; margin: 6px 0 10px; padding: 0 .08em 3px 0; font-size: min(var(--size, 46px), (100vw - 138px) / var(--longest) / .46); line-height: 1; font-weight: 660; letter-spacing: -.055em; overflow-wrap: anywhere; hyphens: auto; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
 .page strong.long { --size: 33px; line-height: 1.06; letter-spacing: -.045em; }
 .page-hours { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 17px; font-weight: 540; font-variant-numeric: tabular-nums; }
@@ -613,6 +614,7 @@ dialog .set-box .round { background: #2a2a2f; }
 .bars div:last-child { color: var(--text); }
 .routines { display: grid; gap: 10px; }
 .routines .card { padding: 0; }
+.routines .off .routine-top b, .routines .off .days7 { opacity: .5; }
 .routines button { width: 100%; padding: 14px 16px; display: grid; gap: 14px; text-align: left; transition: transform .15s; }
 .routines button:active { transform: scale(.97); }
 .routine-top { display: flex; align-items: flex-start; gap: 12px; }

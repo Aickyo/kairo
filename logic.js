@@ -111,6 +111,7 @@ export function normalize(raw) {
   const routines = raw.routines.filter(r => isObject(r) && r.id && Array.isArray(r.versions)).map(r => ({
     id: text(r.id, 40), title: text(r.title, 200), note: text(r.note, 500),
     start: isDay(r.start) ? r.start : '2000-01-01', end: isDay(r.end) ? r.end : null,
+    ...(Array.isArray(r.pauses) && r.pauses.some(p => isDay(p?.from)) ? { pauses: r.pauses.filter(p => isDay(p?.from)).slice(-100).map(p => ({ from: p.from, to: isDay(p.to) ? p.to : null })) } : {}),
     versions: r.versions.filter(v => isObject(v) && isDay(v.from) && Array.isArray(v.days) && Array.isArray(v.slots)).map(v => ({
       from: v.from,
       days: v.days.filter(d => EVERY_DAY.includes(d)),
@@ -224,7 +225,16 @@ export const versionOn = (routine, day) => routine.versions.filter(v => v.from <
 export const currentVersion = routine => routine.versions.at(-1);
 
 export const isScheduled = (routine, day) =>
-  day >= routine.start && (!routine.end || day <= routine.end) && !!versionOn(routine, day)?.days.includes(weekday(day));
+  day >= routine.start && (!routine.end || day <= routine.end) && !routine.pauses?.some(p => day >= p.from && (!p.to || day <= p.to)) && !!versionOn(routine, day)?.days.includes(weekday(day));
+// Désactivée : la routine n'attend plus rien à partir d'aujourd'hui. Le passé et la série sont gardés.
+export const isOff = routine => !!routine.pauses?.length && !routine.pauses.at(-1).to;
+export function switchRoutine(state, id, today) {
+  const r = state.routines.find(x => x.id === id);
+  if (!r) return;
+  if (isOff(r)) { const { from } = r.pauses.pop(), to = addDays(today, -1); if (to >= from) r.pauses.push({ from, to }); }
+  else r.pauses = [...(r.pauses ?? []), { from: today, to: null }];
+  if (!r.pauses.length) delete r.pauses;
+}
 
 export function setSchedule(routine, days, slots, today) {
   const version = { from: today, days: [...days], slots: slots.map(s => ({ ...s })) };
@@ -488,6 +498,9 @@ export function dayAhead(events, day, time) {
 }
 
 // Le prochain événement qui commence après aujourd'hui ; timed : seulement ceux à heure fixe.
+// Le rendez-vous à mettre en avant, devant l'événement de la journée : celui qui commence dans la demi-heure, sinon celui en cours.
+export const UPFRONT = 30;
+export const upfront = (items, day) => items.find(i => i.wait > 0 && i.wait <= UPFRONT) ?? items.findLast(i => !i.wait && i.e.first === day) ?? null;
 export function nextMeeting(eventsOn, today, timed = true, within = 60) {
   for (let n = 1; n <= within; n++) {
     const day = addDays(today, n), e = eventsOn(day).find(x => x.first === day && !(timed && x.allDay));
@@ -733,7 +746,7 @@ export function weekReview(state, end) {
 export function advice(state, today) {
   const out = [];
   for (const r of state.routines) {
-    if (r.end) continue;
+    if (r.end || isOff(r)) continue;
     const { days, slots } = currentVersion(r);
     const byDay = {}, bySlot = {};
     for (let i = 1; i <= 21; i++) {
@@ -764,7 +777,7 @@ export function applyAdvice(state, a, today) {
 
 export function suggestion(state, today) {
   for (const r of state.routines) {
-    if (r.end) continue;
+    if (r.end || isOff(r)) continue;
     for (const s of currentVersion(r).slots) {
       const key = `${r.id}:${s.id}`;
       if (!s.time || (state.dismissed[key] && state.dismissed[key] > addDays(today, -14))) continue;
@@ -908,7 +921,7 @@ export function toICS(state, today, onlyId = null) {
     lines.push('TRANSP:TRANSPARENT', 'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsText(title)}`, 'TRIGGER:PT0M', 'END:VALARM', 'END:VEVENT');
   };
   for (const r of state.routines) {
-    if (r.end || (onlyId && r.id !== onlyId)) continue;
+    if (r.end || isOff(r) || (onlyId && r.id !== onlyId)) continue;
     const { days, slots } = currentVersion(r);
     if (!days.length) continue;
     let first = r.start > today ? r.start : today;

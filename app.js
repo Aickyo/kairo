@@ -229,6 +229,7 @@ const ACTIONS = {
     commit();
     if (!calm.matches) $(`#view [data-key="${CSS.escape(key)}"] svg`)?.animate([{ transform: `rotate(${closed[key] ? 0 : 180}deg)` }, { transform: `rotate(${closed[key] ? 180 : 0}deg)` }], { duration: 240, easing: EASE });
   },
+  'routine-off': el => { L.switchRoutine(app.state, el.dataset.id, app.today); commit(); },
   hide: el => { const { hide } = app.state, { key } = el.dataset; if (hide[key]) delete hide[key]; else hide[key] = true; commit(); },
   drink: el => {
     const goal = app.state.waterGoal, before = app.state.water[app.today] ?? 0;

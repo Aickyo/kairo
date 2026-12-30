@@ -96,17 +96,23 @@ function after(event) {
 }
 
 // Une page par événement, on glisse de l'une à l'autre : le titre du jour (« Télétravail »),
-// puis les rendez-vous à venir, puis le prochain d'un autre jour.
+// puis les rendez-vous à venir, puis le prochain d'un autre jour. Une demi-heure avant, et tant qu'il dure,
+// un rendez-vous passe devant : le titre du jour devient la petite ligne en dessous.
+let ahead = '', jump = false;
 function poster({ whole, items }, later, step, done, total, hang) {
-  const { today } = app, first = items[0];
+  const { today } = app, up = L.upfront(items, today), rest = items.filter(i => i !== up), first = rest[0];
+  // Il vient de passer devant : on y revient, même si une autre page était affichée.
+  if ((up?.e.id ?? '') !== ahead) { ahead = up?.e.id ?? ''; jump = !!up; if (up) seen = null; }
   const pill = first ? `<span class="page-pill glass" style="--c:${first.e.color}"><i></i><span>${first.wait ? first.e.time : 'En ce moment,'} ${esc(first.e.title)}</span></span>` : '';
-  const pages = whole.map((e, i) => ({ e, day: today, when: "Aujourd'hui", hours: after(e), pill: i ? '' : pill }));
-  pages.push(...items.map(({ e, wait }) => ({
+  const timed = ({ e, wait }) => ({
     e, day: today, when: wait ? `Dans ${during(wait)}` : 'En ce moment',
     hours: e.first !== today ? (e.last === today && e.end ? `Jusqu'à ${e.end}` : 'Toute la journée') : e.end && e.last === today ? `${e.time} – ${e.end}` : e.time,
-  })));
+  });
+  const pages = whole.map((e, i) => ({ e, day: today, when: "Aujourd'hui", hours: after(e), pill: i ? '' : pill }));
+  if (up) pages.unshift({ ...timed(up), up: true, pill: whole[0] ? `<span class="page-pill glass" style="--c:${whole[0].color}"><i></i><span>${esc(whole[0].title)}</span></span>` : '' });
+  pages.push(...rest.map(timed));
   if (later) pages.push({ e: later.e, day: later.day, when: dayName(later), hours: later.e.end && later.e.last === later.day ? `${later.e.time} – ${later.e.end}` : later.e.time });
-  const page = ({ e, day, when, hours, pill = '' }) => `<button type="button" class="page" style="--c:${e.color}" data-key="${esc(`${day}|${e.id}`)}" ${openDay(day)}><span class="page-when">${when}</span><strong class="${e.title.length > 12 ? 'long' : ''}" style="--longest:${Math.min(16, Math.max(6, ...e.title.split(/[\s-]+/).map(w => w.length)))}">${esc(e.title)}</strong><span class="page-hours">${hours}</span>${pill}</button>`;
+  const page = ({ e, day, when, hours, pill = '', up: front }) => `<button type="button" class="page${front ? ' up' : ''}" style="--c:${e.color}" data-key="${esc(`${day}|${e.id}`)}" ${openDay(day)}><span class="page-when">${when}</span><strong class="${e.title.length > 12 ? 'long' : ''}" style="--longest:${Math.min(16, Math.max(6, ...e.title.split(/[\s-]+/).map(w => w.length)))}">${esc(e.title)}</strong><span class="page-hours">${hours}</span>${pill}</button>`;
   const dots = pages.length < 2 ? '' : `<div class="dots">${pages.map((p, i) => `<button type="button" data-act="page" data-step="${i}" aria-label="Événement ${i + 1} sur ${pages.length}"><i></i></button>`).join('')}</div>`;
   return `<section class="hero poster" style="--c:${pages[0].e.color}" aria-label="Agenda du jour et prochaine étape">${hang}
       <span class="mini" role="img" aria-label="${done} sur ${total} fait"><i data-fill="score" style="--p:${total ? Math.round(done / total * 100) : 0}%"></i><b>${done}/${total}</b></span>
@@ -136,6 +142,8 @@ export function restorePage(fresh) {
   const box = pagesOf();
   if (fresh) seen = null;
   if (!box) return;
+  if (jump) box.scrollLeft = 0;
+  jump = false;
   const i = [...box.children].findIndex(p => p.dataset.key === seen);
   if (i > 0) box.scrollLeft = i * box.clientWidth;
   tint(box);

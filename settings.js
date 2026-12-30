@@ -88,6 +88,11 @@ async function checkVersion() {
   if ($('#version-note')) { $('#version-note').textContent = versionNote(); $('[data-act=news] em').textContent = version(); }
 }
 
+// Une ligne par routine ; deux du même nom se distinguent par leurs heures.
+const routineSwitches = () => {
+  const list = app.state.routines.filter(r => !r.end), hours = r => L.currentVersion(r).slots.map(s => s.time).filter(Boolean).join(', ');
+  return list.map(r => toggle(esc(r.title) + (list.some(x => x !== r && x.title === r.title) && hours(r) ? `, ${hours(r)}` : ''), !L.isOff(r), `data-act="routine-off" data-id="${esc(r.id)}"`)).join('');
+};
 export function viewSettings() {
   const { state } = app, calendars = agenda.list();
   const notif = !('Notification' in window) ? 'none' : Notification.permission;
@@ -106,7 +111,7 @@ export function viewSettings() {
     push: ['Notifs', () => notifications(notif, notifHint)],
     agenda: ['Agenda', () => group('Agendas Proton', calendars.map(c => `<button type="button" class="set-row" data-act="agenda"><u class="cal-dot" style="background:${c.color}"></u><span>${esc(c.name)}</span><em>${c.hidden ? 'Masqué' : ''}</em>${ICON.next}</button>`).join('') + link('agenda', calendars.length ? 'Noms, couleurs et synchronisation' : 'Ajouter un agenda') + (agenda.agendaKey() ? link('agenda-pass', "Actualiser à l'ouverture", !agenda.hasPass() ? 'À activer' : ['key', 'right'].includes(agenda.status.refused) ? 'Clé à revoir' : 'Actif') : ''), agendaStatus())],
     tasks: ['Tâches', () => group('Affichage', link('display', "Choisir ce qui s'affiche"))
-      + group('Routines', link('routines', 'Mes routines', state.routines.filter(r => !r.end).length || ''), 'Ajouter, modifier, voir tes séries et le bilan de la semaine.')],
+      + group('Routines', link('routines', 'Mes routines', state.routines.filter(r => !r.end).length || '') + routineSwitches(), "Une routine désactivée disparaît de tes journées et ne sonne plus. Ton historique et ta série sont gardés.")],
     health: ['Santé', () => group('Suivi et objectifs', show('health:steps', 'Pas') + show('health:weights', 'Poids') + show('health:water', 'Eau') + show('health:walks', 'Distance') + show('health:nights', 'Sommeil') + stepper('stepGoal', 'Objectif de pas', state.stepGoal.toLocaleString('fr-FR'), 500) + stepper('sleepGoal', 'Objectif de sommeil', L.duration(state.sleepGoal), 15) + stepper('walkGoal', 'Objectif de distance', state.walkGoal ? `${state.walkGoal} km` : 'Aucun', 1) + link('steps-guide', "Raccourci de l'iPhone"), "Tes pas et ta distance viennent de l'app Santé, par un raccourci à préparer une fois. Ton poids et ton sommeil se notent dans Kairo. L'eau est la même que sur l'accueil.")
       + group('Eau', stepper('waterGoal', 'Objectif par jour', L.liters(state.waterGoal), 250) + stepper('waterGlass', "Taille d'un verre", `${state.waterGlass} ml`, 50))],
   };
