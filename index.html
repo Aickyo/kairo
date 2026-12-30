@@ -2,6 +2,9 @@
 <html lang="fr">
 <head>
   <meta charset="utf-8">
+  <!-- Les seuls sites que Kairo peut contacter, et le seul code qu'il peut lancer. Nouveau service : l'ajouter à connect-src. Le code sha256 est celui du petit script plus bas (tests/protection.test.mjs). -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-NisSz786W7/Yqk8MN85vHPMLrrpgoY3iFDwySzoSJ+U='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://data.geopf.fr; connect-src 'self' blob: https://api.github.com https://raw.githubusercontent.com https://api.open-meteo.com https://geocoding-api.open-meteo.com https://prim.iledefrance-mobilites.fr https://tiles.openfreemap.org https://*.workers.dev; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="no-referrer">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Kairo</title>
   <meta name="description" content="Routines, tâches et calendrier du quotidien.">

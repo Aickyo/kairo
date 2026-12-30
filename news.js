@@ -1,5 +1,6 @@
 // Ce qui change à chaque version, du plus récent au plus ancien. La première est celle de VERSION (store.js).
 export const NEWS = [
+  ['7.10', ['Kairo ne peut plus contacter que les services dont il a besoin : tes clés sont mieux protégées.']],
   ['7.9', ["Les tâches terminées d'une liste tiennent en une petite ligne en bas, qui ouvre leur page.", "Des listes plus légères : la date s'affiche seulement si ce n'est pas aujourd'hui, et les cases cochées prennent la couleur du domaine.", "Dans Santé, l'anneau du bonhomme suit le jour que tu touches."]],
   ['7.8', ['Touche un jour dans Santé pour voir tes pas de ce jour-là. Touche le grand chiffre pour remonter les semaines.', 'Les tâches terminées d\'une liste sont rangées par jour.']],
   ['7.7', ['Désactive une routine dans Réglages, Tâches : elle disparaît de tes journées et garde son historique.', "Une demi-heure avant, ton rendez-vous passe devant l'événement de la journée sur l'accueil."]],
